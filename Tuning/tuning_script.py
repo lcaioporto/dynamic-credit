@@ -11,6 +11,7 @@ from sklearn.metrics import roc_auc_score, make_scorer
 from sklearn.model_selection import cross_val_score, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, TargetEncoder, OneHotEncoder
+from sklearn.model_selection import KFold
 import scipy.stats as stats
 from sklearn.feature_selection import VarianceThreshold
 # from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis, IPCRidge
@@ -26,7 +27,19 @@ from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 
 # Global variables
-OOT = False # Tuning using OOT or OOS technique
+import argparse
+parser = argparse.ArgumentParser(description="Script for model tuning")
+# Demand the --oot argument
+parser.add_argument(
+    '--oot', 
+    type=str, 
+    required=True, 
+    choices=['True', 'False', 'true', 'false'],
+    help="Set OOT validation strategy: True or False"
+)
+args = parser.parse_args()
+OOT = args.oot.lower() == 'true'
+print(f"Script starting with OOT set to: {OOT}")
 TYPES = [1, 0] # 0 refers to tuning classifiers and 1 to tuning SA models
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
 N_JOBS = -1 # Parallellism
@@ -143,8 +156,8 @@ def show_final_result(dfs, file_path):
 
 print("Importing data...")
 # Read data
-# input_file_path = '../data/LCData_accptd-processed.parquet'
-input_file_path = '../LCData_accptd-processed.parquet' # Remote run
+input_file_path = '../data/LCData_accptd-processed.parquet'
+# input_file_path = '../LCData_accptd-processed.parquet' # Remote run
 data = pd.read_parquet(input_file_path)
 if SAMPLE: data = data.sample(frac=0.1, random_state=42)
 print("Data successfully imported!")
@@ -210,7 +223,11 @@ data["group"] = data["issue_d"].map(date_encoding)
 # Sort the data frame by the group (and id to ensure reproducibility)
 data = data.sort_values(by=['group', 'id'])
 
-tscv = GroupTimeSeriesSplit(n_splits=5, gap=2, max_train_size=8, test_size=1)
+# Define cross-validation strategy based on the OOT flag
+if OOT:
+    cv_strategy = GroupTimeSeriesSplit(n_splits=5, gap=2, max_train_size=8, test_size=1) # Time-dependent cross-validation
+else:
+    cv_strategy = KFold(n_splits=5, shuffle=True, random_state=42) # Random cross-validation
 
 print("Data sucessfully processed!")
 
@@ -294,27 +311,28 @@ for CLF in TYPES:
         for label, count in zip(unique, counts):
             print(f"Class {label}: {count}")
         print("_______________________________________________")
-        for train_idx, test_idx in tscv.split(clf_X_train, clf_y_train, groups=clf_groups_train):
-            # Extract train and test labels using NumPy indexing
-            train_labels = clf_y_train[train_idx]
-            test_labels = clf_y_train[test_idx]
+        if OOT:
+            for train_idx, test_idx in cv_strategy.split(clf_X_train, clf_y_train, groups=clf_groups_train):
+                # Extract train and test labels using NumPy indexing
+                train_labels = clf_y_train[train_idx]
+                test_labels = clf_y_train[test_idx]
 
-            print(f"Train indexes: {train_idx[0]}-{train_idx[-1]}")
-            print(f"Test indexes: {test_idx[0]}-{test_idx[-1]}")
+                print(f"Train indexes: {train_idx[0]}-{train_idx[-1]}")
+                print(f"Test indexes: {test_idx[0]}-{test_idx[-1]}")
 
-            # Count occurrences of each class in train and test labels
-            unique_train, counts_train = np.unique(train_labels, return_counts=True)
-            unique_test, counts_test = np.unique(test_labels, return_counts=True)
-            
-            # Print the counts in a readable format
-            print("Train Labels:")
-            for label, count in zip(unique_train, counts_train):
-                print(f"Class {label}: {count}")
-            
-            print("Test Labels:")
-            for label, count in zip(unique_test, counts_test):
-                print(f"Class {label}: {count}")
-            print("____________________________________________")
+                # Count occurrences of each class in train and test labels
+                unique_train, counts_train = np.unique(train_labels, return_counts=True)
+                unique_test, counts_test = np.unique(test_labels, return_counts=True)
+                
+                # Print the counts in a readable format
+                print("Train Labels:")
+                for label, count in zip(unique_train, counts_train):
+                    print(f"Class {label}: {count}")
+                
+                print("Test Labels:")
+                for label, count in zip(unique_test, counts_test):
+                    print(f"Class {label}: {count}")
+                print("____________________________________________")
 
 
         clf_combinations = [
@@ -323,7 +341,7 @@ for CLF in TYPES:
             ("LR_tuned", preprocessor, LogisticRegression(n_jobs=N_JOBS, max_iter=2400, class_weight='balanced'), [lr_params]),
             # XGBoost
             # ("XGBoost_default", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), []),
-            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), [xgb_params]),
+            # ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), [xgb_params]),
         ]
 
         # Run random search to tune hyperparameters
@@ -352,13 +370,16 @@ for CLF in TYPES:
                     param_distributions=params_dict,
                     # n_iter=100,
                     scoring=clf_roc_auc_scorer,
-                    cv=tscv,
+                    cv=cv_strategy,
                     n_jobs=N_JOBS,
                     random_state=0,
                 )
                 # Fit the random search
                 print(f"Fitting RS for {title}...")
-                rs.fit(clf_X_train, clf_y_train, groups=clf_groups_train)
+                if OOT:
+                    rs.fit(clf_X_train, clf_y_train, groups=clf_groups_train)
+                else:
+                    rs.fit(clf_X_train, clf_y_train)
                 print("Fitting finished!")
                 # Use the best estimator to predict in the test data
                 clf_y_hat_test = rs.best_estimator_.predict_proba(clf_X_test)[:, 1]
@@ -377,7 +398,7 @@ for CLF in TYPES:
                         clf_y_train,
                         groups=clf_groups_train,
                         scoring=clf_roc_auc_scorer,
-                        cv=tscv,
+                        cv=cv_strategy,
                     )
                 # Get the cross validation score
                 cv_score = cv_results.mean()
@@ -530,7 +551,7 @@ for CLF in TYPES:
             # CPH Lifelines
             # ("cox_default", preprocessor, CPHLifelinesWrapper(alpha=100), [], cox_roc_auc_scorer),
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
-            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
+            # ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
             # Random Survival Forest
             # ("rsf_default", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [], rsf_roc_auc_scorer),
             # ("rsf_tuned", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [rsf_params], punctual_custom_scorer),
@@ -581,13 +602,16 @@ for CLF in TYPES:
                     param_distributions=params_dict,
                     # n_iter=100,
                     scoring=scorer,
-                    cv=tscv,
+                    cv=cv_strategy,
                     n_jobs=jobs,
                     random_state=0,
                     error_score='raise'
                 )
                 print(f"Fitting RS for {title}...")
-                rs.fit(train_cov_data, train_survival_data, groups=sa_groups_train)
+                if OOT:
+                    rs.fit(train_cov_data, train_survival_data, groups=sa_groups_train)
+                else:
+                    rs.fit(train_cov_data, train_survival_data)
                 print("Fitting finished!")
                 test_score = scorer(rs.best_estimator_, test_cov_data, test_survival_data)
                 cv_score = rs.best_score_
@@ -602,7 +626,7 @@ for CLF in TYPES:
                         train_survival_data,
                         groups=sa_groups_train,
                         scoring=scorer,
-                        cv=tscv,
+                        cv=cv_strategy,
                     )
                 cv_score = cv_results.mean()
                 sa.fit(train_cov_data, train_survival_data)
