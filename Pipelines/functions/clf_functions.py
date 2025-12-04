@@ -1,0 +1,232 @@
+import pandas as pd
+import numpy as np
+from sklearn.pipeline import Pipeline
+
+# TRAIN_TEST_COLUMNS = [
+#     'acc_now_delinq', 'acc_open_past_24mths',
+#     'annual_inc', 'avg_cur_bal',
+#     'bc_open_to_buy', 'bc_util', 'delinq_2yrs', 'delinq_amnt', 'dti',
+#     'emp_length', 'fico_range_high', 'fico_range_low', 'inq_last_6mths',
+#     'installment', 'loan_amnt', 'mo_sin_old_il_acct',
+#     'mo_sin_old_rev_tl_op', 'mo_sin_rcnt_rev_tl_op', 'mo_sin_rcnt_tl',
+#     'mort_acc', 'mths_since_last_delinq', 'mths_since_last_major_derog',
+#     'mths_since_last_record', 'mths_since_recent_bc',
+#     'mths_since_recent_bc_dlq', 'mths_since_recent_inq',
+#     'mths_since_recent_revol_delinq', 'num_accts_ever_120_pd',
+#     'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_sats', 'num_bc_tl',
+#     'num_il_tl', 'num_op_rev_tl', 'num_rev_accts', 'num_rev_tl_bal_gt_0',
+#     'num_sats', 'num_tl_120dpd_2m', 'num_tl_30dpd', 'num_tl_90g_dpd_24m',
+#     'num_tl_op_past_12m', 'open_acc', 'pct_tl_nvr_dlq', 'percent_bc_gt_75',
+#     'pub_rec', 'pub_rec_bankruptcies', 'revol_bal', 'revol_util',
+#     'tax_liens', 'tot_coll_amt', 'tot_cur_bal', 'tot_hi_cred_lim',
+#     'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
+#     'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
+#     'sub_grade', 'purpose', 'home_ownership', 'grade', 'title',
+#     'f_initial_list_status', 'loan_amnt/annual_inc'
+#     ]
+
+# Without features: grade, sub_grade and installment
+TRAIN_TEST_COLUMNS = [
+    'acc_now_delinq', 'acc_open_past_24mths',
+    'annual_inc', 'avg_cur_bal',
+    'bc_open_to_buy', 'bc_util', 'delinq_2yrs', 'delinq_amnt', 'dti',
+    'emp_length', 'fico_range_high', 'fico_range_low', 'inq_last_6mths',
+    'loan_amnt', 'mo_sin_old_il_acct',
+    'mo_sin_old_rev_tl_op', 'mo_sin_rcnt_rev_tl_op', 'mo_sin_rcnt_tl',
+    'mort_acc', 'mths_since_last_delinq', 'mths_since_last_major_derog',
+    'mths_since_last_record', 'mths_since_recent_bc',
+    'mths_since_recent_bc_dlq', 'mths_since_recent_inq',
+    'mths_since_recent_revol_delinq', 'num_accts_ever_120_pd',
+    'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_sats', 'num_bc_tl',
+    'num_il_tl', 'num_op_rev_tl', 'num_rev_accts', 'num_rev_tl_bal_gt_0',
+    'num_sats', 'num_tl_120dpd_2m', 'num_tl_30dpd', 'num_tl_90g_dpd_24m',
+    'num_tl_op_past_12m', 'open_acc', 'pct_tl_nvr_dlq', 'percent_bc_gt_75',
+    'pub_rec', 'pub_rec_bankruptcies', 'revol_bal', 'revol_util',
+    'tax_liens', 'tot_coll_amt', 'tot_cur_bal', 'tot_hi_cred_lim',
+    'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
+    'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
+    'purpose', 'home_ownership', 'title',
+    'f_initial_list_status', 'loan_amnt/annual_inc'
+    ]
+
+class ClfModel():
+    '''
+    Train:
+        X_train: months 1 to X_train_end_date (features)
+        Y_train: month (Y_train_date = X_train_end_date + 4) - corresponding to a boolean value that indicates whether
+                the data in X_train is or isn't a defaulter in month Y_train_date.
+                The person is a defaulter if last_pymnt_d < Y_train_date and loan_status = 'Charged Off' or 'Default';
+                otherwise he isn't.
+
+    Test:
+        X_test: features of the month (test_date = Y_train_date + 1)
+        Y_test: corresponding to a boolean variable that indicates whether the people that asked for loan in
+                test_date is a defaulter or not. It's the real value - the one indicated by the data base (loan_status).
+    '''
+    def __init__(
+            self, name: str, pipeline: Pipeline, data: pd.DataFrame = None, purpose: str = "",
+            train_test_columns: list = TRAIN_TEST_COLUMNS,
+            ) -> None:
+        # Standard data
+        self.name: str = name
+        self.pipeline: Pipeline = pipeline
+        self.data: pd.DataFrame = data
+        self.purpose: str = purpose
+        self.train_test_columns: list = train_test_columns
+        # Training data
+        self.X_train: pd.DataFrame = None
+        self.y_train: np.ndarray = None
+        self.y_train_true: np.ndarray = None
+        self.y_train_scores: np.ndarray = None
+        self.train_profit: pd.Series = None
+        self.train_loan_amnt: pd.Series = None
+        self.train_ids: pd.Series = None
+        self.train_ir: pd.Series = None
+        self.ended_loans_mask: list = None
+        # Testing data
+        self.X_test: pd.DataFrame = None
+        self.y_test: np.ndarray = None
+        self.y_test_true: np.ndarray = None
+        self.y_test_scores: np.ndarray = None
+        self.test_profit = None
+        self.test_ids: pd.Series = None
+        self.test_ir: pd.Series = None
+        self.test_loan_amnt = None
+
+    def set_train_data(
+            self, X_start_date: pd.Timestamp, X_end_date: pd.Timestamp,
+            y_date: pd.Timestamp
+            ) -> None:
+        '''
+        Set the train data for the classifier models.
+        The y_train verifies the classification in Y_date (= X_end_data + 4 months) of the people that
+        requested the loan between X_sart_date and X_end_date.
+        '''
+        # X_train
+        if self.purpose:
+            X_train = self.data[
+                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date) & (self.data['purpose'] == self.purpose)
+            ].copy()
+        else:
+            X_train = self.data[
+                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
+            ].copy()
+
+        # Initialize y_train
+        y_train = X_train.copy()
+        self.y_train_true = np.ravel(y_train[['label']])
+
+        # Get information of the X_train
+        self.train_ids = X_train['id'].to_numpy()
+        self.train_ir = X_train['int_rate'].to_numpy()
+
+        # We can only get profit information from those who have already finished the loan - limit the data to define the threshold
+        mask_cutoff_date = X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)
+        X_train_filtered_by_cutoff_date = X_train.loc[mask_cutoff_date]
+
+        self.train_loan_amnt = X_train_filtered_by_cutoff_date['loan_amnt'].to_numpy()
+
+        self.train_profit = X_train_filtered_by_cutoff_date['profit'].to_numpy()
+
+        self.y_train_true_ended_loans = X_train_filtered_by_cutoff_date['label'].to_numpy()
+
+        self.ended_loans_mask = np.ravel(mask_cutoff_date)
+
+        # Remove the survival parameters and columns that leak information
+        self.X_train = X_train[self.train_test_columns]
+
+        self.X_train_ended_loans = X_train_filtered_by_cutoff_date[self.train_test_columns]
+
+        # Label: 1 if defaulter; 0 otherwise
+        y_train['classification'] = (
+            (y_train['last_pymnt_d'] <= y_date-pd.DateOffset(months=4)) & (y_train['label'] == 1)
+        ).astype(int)
+
+        # Define sample_weigth
+        issue_d = pd.to_datetime(y_train['issue_d'])
+        last_pymnt = pd.to_datetime(y_train['last_pymnt_d'])
+
+        cutoff = y_date - pd.DateOffset(months=4)
+        # Year/month differences between y_date and issue_d
+        months_since_issue = (
+            (y_date.year - issue_d.dt.year) * 12 +
+            (y_date.month - issue_d.dt.month)
+        ) / 36.0
+
+        # Year/month differences between last_pymnt and issue_d
+        months_since_last = (
+            (last_pymnt.dt.year - issue_d.dt.year) * 12 +
+            (last_pymnt.dt.month - issue_d.dt.month)
+        ) / 36.0
+
+        # 2. Initialize weights
+        sample_weights = pd.Series(0.0, index=y_train.index)
+
+        # 3. Apply rules in bulk
+        # Rule 1: classification == 1 OR last_pymnt ≤ cutoff → weight = 1
+        mask1 = (y_train['classification'] == 1) | (last_pymnt <= cutoff)
+        sample_weights[mask1] = 1.0
+
+        # Rule 2: last_pymnt ≥ y_date → weight = months_since_issue
+        mask2 = last_pymnt >= y_date
+        sample_weights[mask2] = months_since_issue[mask2]
+
+        # Rule 3: cutoff < last_pymnt < y_date AND profit < 0 → weight = min(months_since_last, 0.2)
+        mask3 = (last_pymnt > cutoff) & (last_pymnt < y_date)
+        mask3_neg = mask3 & (y_train['profit'] < 0)
+        sample_weights[mask3_neg] = np.minimum(months_since_last[mask3_neg], 0.2)
+
+        # Rule 4: cutoff < last_pymnt < y_date AND profit ≥ 0 → weight = 0.8
+        mask3_pos = mask3 & (y_train['profit'] >= 0)
+        sample_weights[mask3_pos] = 0.8
+
+        self.sample_weights = sample_weights
+
+        if (self.sample_weights < 0).any():
+            # Custom sample_weights logic
+            print("y_date:", y_date)
+            print("Samples with sample_weight < 0:")
+            mask = self.sample_weights < 0
+            print("classification:\n", y_train.loc[mask, 'classification'])
+            print("issue_d:\n", issue_d[mask])
+            print("last_pymnt:\n", last_pymnt[mask])
+            raise ValueError("sample_weights contains negative values.")
+
+        self.y_train = np.ravel(y_train[['classification']])
+
+    def set_test_data(self, test_date: pd.Timestamp) -> None:
+        '''
+        Set the test data for the classifier models.
+        '''
+        # X_test - covariates
+        X_test = self.data[
+            (self.data['issue_d'] == test_date)
+        ].copy()
+
+        y_test = X_test.copy()
+
+        # Get information of the X_test
+        self.test_loan_amnt = X_test['loan_amnt'].to_numpy()
+        self.test_profit = (X_test['profit']).to_numpy()
+        self.test_ir = X_test['int_rate'].to_numpy()
+        self.test_ids = X_test['id'].to_numpy()
+
+        # Remove the survival parameters and columns that leak information
+        self.X_test = X_test[self.train_test_columns]
+        
+        # 1 if defaulter; 0 otherwise
+        self.y_test = np.ravel(y_test[['label']])
+        self.y_test_true = self.y_test
+
+    def apply_output(self) -> None:
+        '''
+        Return the predicted probabilities of the classification model.
+        The values indicates the probability of a person being a defaulter.
+        '''
+        if self.X_train is None or self.X_test is None:
+            raise ValueError("X_train and X_test should be defined before predicting.")
+        
+        # Predict
+        self.y_train_scores = self.pipeline.predict_proba(self.X_train)[:, 1]
+        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+        self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]
