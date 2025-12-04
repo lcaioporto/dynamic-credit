@@ -4,11 +4,11 @@ from functions.sa_functions import SAModel
 from functions.clf_functions import ClfModel
 from functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
-from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis
+# from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis
 # from sksurv.ensemble import RandomSurvivalForest
 from skranger.ensemble import RangerForestSurvival
-from sksurv.linear_model import IPCRidge
-from sksurv.ensemble import GradientBoostingSurvivalAnalysis
+# from sksurv.linear_model import IPCRidge
+# from sksurv.ensemble import GradientBoostingSurvivalAnalysis
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 import time
