@@ -6,6 +6,9 @@ from lifelines.exceptions import ConvergenceError, StatisticalWarning
 import warnings
 
 class CPHLifelinesWrapper(BaseEstimator, RegressorMixin):
+    '''
+    This wrapper was built to adequate the format of the CPH methods from lifelines to the scikit-learn format.
+    '''
     def __init__(
             self,
             baseline_estimation_method: str = 'breslow',
@@ -15,12 +18,15 @@ class CPHLifelinesWrapper(BaseEstimator, RegressorMixin):
         self.penalizer = penalizer
         self.l1_ratio = l1_ratio
         self.baseline_estimation_method = baseline_estimation_method
-        self.model = CoxPHFitter(penalizer=self.penalizer,
-                                l1_ratio=self.l1_ratio,
-                                baseline_estimation_method=self.baseline_estimation_method)
+        self.model = None
     
     def fit(self, X, y, sample_weight=None):
-
+        # Model being built within fit method to ensure it uses the right hyper-parameters (in case set_params was called)
+        self.model = CoxPHFitter(
+                    penalizer=self.penalizer,
+                    l1_ratio=self.l1_ratio,
+                    baseline_estimation_method=self.baseline_estimation_method
+                )
         events, durations = zip(*y)
         events = np.asarray(events, dtype=int)
         durations = np.asarray(durations, dtype=float)
