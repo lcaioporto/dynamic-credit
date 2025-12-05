@@ -40,7 +40,7 @@ parser.add_argument(
 args = parser.parse_args()
 OOT = args.oot.lower() == 'true'
 print(f"Script starting with OOT set to: {OOT}")
-TYPES = [1, 0] # 0 refers to tuning classifiers and 1 to tuning SA models
+TYPES = [1, 0] # 1 refers to tuning classifiers and 0 to tuning SA models
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
 N_JOBS = -1 # Parallellism
 
@@ -349,6 +349,7 @@ for CLF in TYPES:
         # List to save the output (scores)
         clf_res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
         best_params = {}
+        all_detailed_results = []
 
         for title, preprocess, model, params in clf_combinations:
             # Define the classifier pipeline
@@ -381,6 +382,11 @@ for CLF in TYPES:
                 else:
                     rs.fit(clf_X_train, clf_y_train)
                 print("Fitting finished!")
+
+                rs_df = pd.DataFrame(rs.cv_results_)
+                rs_df['Model'] = title
+                all_detailed_results.append(rs_df)
+
                 # Use the best estimator to predict in the test data
                 clf_y_hat_test = rs.best_estimator_.predict_proba(clf_X_test)[:, 1]
                 # Evaluate the performance of the best estimator using ROC AUC
@@ -421,6 +427,18 @@ for CLF in TYPES:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(clf_res.to_string())
+
+        final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
+        cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
+        split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
+        cols.extend(sorted(split_cols))
+        remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
+        final_detailed_df = final_detailed_df[cols + remaining_cols]
+
+        # Save to CSV
+        with open(f'clf_detailed_results_{OOT}.txt', 'w') as f:
+            f.write(final_detailed_df.to_string())
+
         print("Classifiers tuning finished!")
         print("="*50)
 
@@ -570,6 +588,7 @@ for CLF in TYPES:
         # List to save the output (scores)
         sa_res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
         best_params = {}
+        all_detailed_results = []
         added = 0
 
         for title, preprocess, model, params, scorer in sa_combinations:
@@ -613,6 +632,11 @@ for CLF in TYPES:
                 else:
                     rs.fit(train_cov_data, train_survival_data)
                 print("Fitting finished!")
+
+                rs_df = pd.DataFrame(rs.cv_results_)
+                rs_df['Model'] = title
+                all_detailed_results.append(rs_df)
+
                 test_score = scorer(rs.best_estimator_, test_cov_data, test_survival_data)
                 cv_score = rs.best_score_
                 df_cv_results = pd.DataFrame(rs.cv_results_)
@@ -645,4 +669,16 @@ for CLF in TYPES:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(sa_res.to_string())
+
+        final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
+        cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
+        split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
+        cols.extend(sorted(split_cols))
+        remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
+        final_detailed_df = final_detailed_df[cols + remaining_cols]
+
+        # Save to CSV
+        with open(f'sa_detailed_results_{OOT}.txt', 'w') as f:
+            f.write(final_detailed_df.to_string())
+
         print("SA tuning finished!")
