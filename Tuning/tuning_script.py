@@ -341,7 +341,7 @@ for CLF in TYPES:
             ("LR_tuned", preprocessor, LogisticRegression(n_jobs=N_JOBS, max_iter=2400, class_weight='balanced'), [lr_params]),
             # XGBoost
             # ("XGBoost_default", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), []),
-            # ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), [xgb_params]),
+            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), [xgb_params]),
         ]
 
         # Run random search to tune hyperparameters
@@ -417,7 +417,7 @@ for CLF in TYPES:
         # Print the results
         print(f'Clf res:\n{clf_res}\n')
         print(f'Best params: {best_params}')
-        with open('clf_best_params.txt', 'w') as f:
+        with open(f'clf_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(clf_res.to_string())
@@ -551,7 +551,7 @@ for CLF in TYPES:
             # CPH Lifelines
             # ("cox_default", preprocessor, CPHLifelinesWrapper(alpha=100), [], cox_roc_auc_scorer),
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
-            # ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
+            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
             # Random Survival Forest
             # ("rsf_default", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [], rsf_roc_auc_scorer),
             # ("rsf_tuned", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [rsf_params], punctual_custom_scorer),
@@ -641,7 +641,7 @@ for CLF in TYPES:
 
         print(f"SA res:\n{sa_res}\n")
         print(f"Best params: {best_params}")
-        with open('sa_best_params.txt', 'w') as f:
+        with open(f'sa_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(sa_res.to_string())
