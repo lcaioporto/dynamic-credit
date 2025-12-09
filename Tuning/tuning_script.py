@@ -25,6 +25,7 @@ from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
+from scipy.stats import uniform, randint, loguniform
 
 # Global variables
 import argparse
@@ -43,6 +44,7 @@ print(f"Script starting with OOT set to: {OOT}")
 TYPES = [1, 0] # 1 refers to tuning classifiers and 0 to tuning SA models
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
 N_JOBS = -1 # Parallellism
+N_ITER = 100
 
 # Without features: grade, sub_grade and installment
 TRAIN_TEST_COLUMNS = [
@@ -267,6 +269,8 @@ for CLF in TYPES:
         # Evaluate the distribution of the data
         print(f"y_train: {clf_y_train}")
         n_pos = sum(clf_y_train)
+        n_neg = len(clf_y_train) - n_pos
+        print(f"N_neg / n_pos: {n_neg/n_pos:.4f}")
         print(f"N SAMPLES IN TRAIN: {len(clf_y_train)}.\nQUANTITY OF POSITIVE LABELS: {n_pos}.\nPERCENTAGE: {n_pos/len(clf_y_train):.2f}")
         print("_________________________________________________________________________________________")
         n_pos = sum(clf_y_test)
@@ -287,8 +291,8 @@ for CLF in TYPES:
         # Model's parameters
         # LR
         lr_params = {
-            "classifier__C": np.power(10.0, np.arange(-6, 6)),
-            'classifier__tol': np.power(10.0, np.arange(-6, 0)),
+            "classifier__C": np.logspace(-4, 4, 20), 
+            'classifier__tol': np.logspace(-5, -1, 5)
         }
         # XGBoost
         xgb_params = {
@@ -298,8 +302,10 @@ for CLF in TYPES:
             "classifier__subsample": [0.7, 0.8, 0.9],
             "classifier__colsample_bytree": [0.7, 0.8, 0.9],
             "classifier__gamma": [0, 0.1, 0.2, 0.3, 0.4],
-            "classifier__reg_alpha": [0, 0.1, 0.2, 0.3, 0.4],
-            "classifier__reg_lambda": [1, 1.1, 1.2]
+            "classifier__reg_alpha": [0, 0.1, 0.2, 0.3, 0.4], # L1 reg
+            "classifier__reg_lambda": [1, 1.2, 1.4], # L2 reg
+            "classifier__scale_pos_weight": randint(3, 9), # Class imbalance
+            "classifier__min_child_weight": randint(1, 10)
         }
         # Scorer
         # clf_roc_auc_scorer = make_scorer(roc_auc_score, needs_proba=True)
@@ -369,7 +375,7 @@ for CLF in TYPES:
                 rs = RandomizedSearchCV(
                     clf,
                     param_distributions=params_dict,
-                    # n_iter=100,
+                    n_iter=N_ITER,
                     scoring=clf_roc_auc_scorer,
                     cv=cv_strategy,
                     n_jobs=N_JOBS,
@@ -414,7 +420,8 @@ for CLF in TYPES:
                 clf_y_hat_test = clf.predict_proba(clf_X_test)[:, 1]
                 test_score = roc_auc_score(clf_y_test, clf_y_hat_test)
             
-            print(f"Model: {title} finished")
+            print(f"Best params for {title}:\n{best_params[title]}")
+            print(f"===== Model {title} finished =====")
             
             # Append the results
             new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
@@ -503,8 +510,8 @@ for CLF in TYPES:
 
         # CPH Lifelines
         cox_params = {
-            'sa__penalizer': list(np.logspace(-0.5, 1.5, 10)),
-            'sa__l1_ratio': [0.1, 0.2 ,0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+            'sa__penalizer': list(np.logspace(-3, 3, 10)),
+            'sa__l1_ratio': list(np.linspace(0.1, 1.0, 10))
         }
 
         # IPCRidge
@@ -532,11 +539,11 @@ for CLF in TYPES:
         # Grid for Ranger Forest Survival
         n_features = train_cov_data.shape[1]
         rsf_params = {
-            "sa__n_estimators": [100, 200, 300, 400],
+            "sa__n_estimators": [100, 200, 300, 400, 500, 600],
             "sa__mtry": np.arange(int(np.sqrt(n_features)), n_features // 2 + 1),
-            "sa__min_node_size": np.arange(1, 21),
-            "sa__max_depth": np.arange(1, 5),
-            "sa__sample_fraction": np.arange(0.3, 0.7, step=0.2),
+            "sa__min_node_size": np.arange(3, 21),
+            "sa__max_depth": [3, 5, 8, 11, 14],
+            "sa__sample_fraction": np.arange(0.3, 0.9, step=0.2),
             "sa__split_rule": ["logrank", "extratrees"]
         }
 
@@ -619,7 +626,7 @@ for CLF in TYPES:
                 rs = RandomizedSearchCV(
                     sa,
                     param_distributions=params_dict,
-                    # n_iter=100,
+                    n_iter=N_ITER,
                     scoring=scorer,
                     cv=cv_strategy,
                     n_jobs=jobs,
@@ -656,9 +663,9 @@ for CLF in TYPES:
                 sa.fit(train_cov_data, train_survival_data)
                 test_score = scorer(sa, test_cov_data, test_survival_data)
             
-            print('________________________________')
-            print(f'{title} FINISHED')
-            print('________________________________')
+            print(f"Best params for {title}:\n{best_params[title]}")
+            print(f"===== Model {title} finished =====")
+            
             # Append the results
             new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
             sa_res = pd.concat([sa_res, new_row.to_frame().T], ignore_index=True)
