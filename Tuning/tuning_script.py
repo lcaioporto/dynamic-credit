@@ -43,7 +43,7 @@ OOT = args.oot.lower() == 'true'
 print(f"Script starting with OOT set to: {OOT}")
 TYPES = [1, 0] # 1 refers to tuning classifiers and 0 to tuning SA models
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
-N_JOBS = -1 # Parallellism
+N_JOBS = -1 # Parallellism to the models
 N_ITER = 100
 
 # Without features: grade, sub_grade and installment
@@ -378,7 +378,7 @@ for CLF in TYPES:
                     n_iter=N_ITER,
                     scoring=clf_roc_auc_scorer,
                     cv=cv_strategy,
-                    n_jobs=N_JOBS,
+                    n_jobs=1,
                     random_state=0,
                 )
                 # Fit the random search
@@ -401,7 +401,7 @@ for CLF in TYPES:
                 cv_score = rs.best_score_
                 # Append the best parameters to the best_params dictionary
                 best_params[title] = rs.best_params_
-                
+
             else:
                 # No params to tune, just evaluate the model using cross validation
                 cv_results = cross_val_score(
@@ -630,7 +630,7 @@ for CLF in TYPES:
                     n_iter=N_ITER,
                     scoring=scorer,
                     cv=cv_strategy,
-                    n_jobs=jobs,
+                    n_jobs=1,
                     random_state=0,
                     error_score='raise'
                 )
