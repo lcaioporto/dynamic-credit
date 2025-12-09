@@ -430,7 +430,8 @@ for CLF in TYPES:
         # Print the results
         print(f'Clf res:\n{clf_res}\n')
         print(f'Best params: {best_params}')
-        with open(f'clf_best_params_{OOT}.txt', 'w') as f:
+        os.makedirs("temporary_out/", exist_ok=True)
+        with open(f'temporary_out/clf_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(clf_res.to_string())
@@ -443,7 +444,7 @@ for CLF in TYPES:
         final_detailed_df = final_detailed_df[cols + remaining_cols]
 
         # Save to CSV
-        with open(f'clf_detailed_results_{OOT}.txt', 'w') as f:
+        with open(f'temporary_out/clf_detailed_results_{OOT}.txt', 'w') as f:
             f.write(final_detailed_df.to_string())
 
         print("Classifiers tuning finished!")
@@ -672,7 +673,8 @@ for CLF in TYPES:
 
         print(f"SA res:\n{sa_res}\n")
         print(f"Best params: {best_params}")
-        with open(f'sa_best_params_{OOT}.txt', 'w') as f:
+        os.makedirs("temporary_out/", exist_ok=True)
+        with open(f'temporary_out/sa_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(sa_res.to_string())
@@ -684,8 +686,7 @@ for CLF in TYPES:
         remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
         final_detailed_df = final_detailed_df[cols + remaining_cols]
 
-        # Save to CSV
-        with open(f'sa_detailed_results_{OOT}.txt', 'w') as f:
+        with open(f'temporary_out/sa_detailed_results_{OOT}.txt', 'w') as f:
             f.write(final_detailed_df.to_string())
 
         print("SA tuning finished!")
