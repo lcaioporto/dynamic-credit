@@ -512,7 +512,7 @@ for CLF in TYPES:
         # CPH Lifelines
         cox_params = {
             'sa__penalizer': list(np.logspace(-3, 3, 10)),
-            'sa__l1_ratio': list(np.linspace(0.1, 1.0, 10))
+            'sa__l1_ratio': list(np.linspace(0.1, 0.9, 10))
         }
 
         # IPCRidge
