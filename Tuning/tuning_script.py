@@ -158,8 +158,8 @@ def show_final_result(dfs, file_path):
 
 print("Importing data...")
 # Read data
-input_file_path = '../data/LCData_accptd-processed.parquet'
-# input_file_path = '../LCData_accptd-processed.parquet' # Remote run
+# input_file_path = '../data/LCData_accptd-processed.parquet'
+input_file_path = '../LCData_accptd-processed.parquet' # Remote run
 data = pd.read_parquet(input_file_path)
 if SAMPLE: data = data.sample(frac=0.1, random_state=42)
 print("Data successfully imported!")
@@ -344,10 +344,10 @@ for CLF in TYPES:
         clf_combinations = [
             # LR
             # ("LR_default", preprocessor, LogisticRegression(n_jobs=N_JOBS, max_iter=1200), []),
-            ("LR_tuned", preprocessor, LogisticRegression(n_jobs=N_JOBS, max_iter=2400, class_weight='balanced'), [lr_params]),
+            ("LR_tuned", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), [lr_params]),
             # XGBoost
             # ("XGBoost_default", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), []),
-            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), [xgb_params]),
+            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=1, random_state=42), [xgb_params]),
         ]
 
         # Run random search to tune hyperparameters
@@ -378,7 +378,7 @@ for CLF in TYPES:
                     n_iter=N_ITER,
                     scoring=clf_roc_auc_scorer,
                     cv=cv_strategy,
-                    n_jobs=1,
+                    n_jobs=N_JOBS,
                     random_state=0,
                 )
                 # Fit the random search
@@ -577,7 +577,7 @@ for CLF in TYPES:
             # CPH Lifelines
             # ("cox_default", preprocessor, CPHLifelinesWrapper(alpha=100), [], cox_roc_auc_scorer),
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
-            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
+            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=1, seed=42), [rsf_params], punctual_custom_scorer),
             # Random Survival Forest
             # ("rsf_default", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [], rsf_roc_auc_scorer),
             # ("rsf_tuned", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [rsf_params], punctual_custom_scorer),
@@ -630,7 +630,7 @@ for CLF in TYPES:
                     n_iter=N_ITER,
                     scoring=scorer,
                     cv=cv_strategy,
-                    n_jobs=1,
+                    n_jobs=jobs,
                     random_state=0,
                     error_score='raise'
                 )
