@@ -577,7 +577,7 @@ for CLF in TYPES:
             # CPH Lifelines
             # ("cox_default", preprocessor, CPHLifelinesWrapper(alpha=100), [], cox_roc_auc_scorer),
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
-            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=1, seed=42), [rsf_params], punctual_custom_scorer),
+            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
             # Random Survival Forest
             # ("rsf_default", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [], rsf_roc_auc_scorer),
             # ("rsf_tuned", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [rsf_params], punctual_custom_scorer),
@@ -627,7 +627,7 @@ for CLF in TYPES:
                 rs = RandomizedSearchCV(
                     sa,
                     param_distributions=params_dict,
-                    n_iter=N_ITER,
+                    n_iter=1,
                     scoring=scorer,
                     cv=cv_strategy,
                     n_jobs=jobs,
