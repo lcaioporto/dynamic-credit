@@ -1,9 +1,9 @@
 import pandas as pd
 import numpy as np
-from functions.utils import Utils
+from Pipelines.functions.utils import Utils
 import matplotlib.pyplot as plt
-from functions.sa_functions import SAModel
-from functions.clf_functions import ClfModel
+from Pipelines.functions.sa_functions import SAModel
+from Pipelines.functions.clf_functions import ClfModel
 from sklearn.metrics import roc_curve, auc, roc_auc_score
 from itertools import accumulate, zip_longest
 import os

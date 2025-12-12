@@ -1,12 +1,14 @@
 import pandas as pd
-from functions.utils import Utils
-from functions.sa_functions import SAModel
-from functions.clf_functions import ClfModel
-from functions.cph_wrapper import CPHLifelinesWrapper
+import sys
+sys.path.append('.')
+from Pipelines.functions.utils import Utils
+from Pipelines.functions.sa_functions import SAModel
+from Pipelines.functions.clf_functions import ClfModel
+from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
 # from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis
 # from sksurv.ensemble import RandomSurvivalForest
-from functions.rangersf_wrapper import RangerForestSurvivalWrapper
+from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 # from sksurv.linear_model import IPCRidge
 # from sksurv.ensemble import GradientBoostingSurvivalAnalysis
 from sklearn.pipeline import Pipeline
