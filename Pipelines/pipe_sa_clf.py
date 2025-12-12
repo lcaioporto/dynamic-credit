@@ -6,7 +6,7 @@ from functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
 # from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis
 # from sksurv.ensemble import RandomSurvivalForest
-from skranger.ensemble import RangerForestSurvival
+from functions.rangersf_wrapper import RangerForestSurvivalWrapper
 # from sksurv.linear_model import IPCRidge
 # from sksurv.ensemble import GradientBoostingSurvivalAnalysis
 from sklearn.pipeline import Pipeline
@@ -15,6 +15,9 @@ import time
 from credit_simulation import CreditSimulation
 import numpy as np
 
+# List all models to be tested
+# Their hyper-parameters are defined according the result given by the tuning
+# The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 MODELS = [
     # ("CoxPH_gradient", CoxPHSurvivalAnalysis(alpha=100), 0),
     # ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=1000, tol=0.1, random_state=42, class_weight='balanced'), 1),
@@ -28,40 +31,39 @@ MODELS = [
     # ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.2, n_estimators=3100, learning_rate=0.0049, max_depth=5, gamma=0.3, colsample_bytree=0.9, random_state=42, n_jobs=-1, device='cuda'), 1),
     # ("RSF_punctual", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
     # ("RSF_AUSC", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
-    # ("RSF_punctual", RangerForestSurvival(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0),
-    ("RSF_AUSC", RangerForestSurvival(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0)
+    # ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0),
+    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0)
     # ("RSF_grad_diff", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
     ]
 
 INPUT_PATH = '../../Data/LCData_accptd-processed.parquet'
-PURPOSE: str = ""
-PLOT_SURVIVAL_CURVE: bool = False
-N_SURV_FUNC: int = 5000
-SAMPLE: bool = False
-TERM60: bool = 0
-DEFAULTER_HARM_FACTOR = 1
-# 0: profit maximization; 1: profitability maximization; 2: betas method; 3: fpr=fnr
-# THRESHOLD_DEFINITION: int = 0
-# When we are working with a presetting experiment, it is not necessary to consider the threshold definition
-# In this case, we simply never make the credit decision
-PRESETTING_EXPERIMENT: bool = False
+PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
+N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE is set to true; defines the number of functions that will appear on the graphics
+SAMPLE: bool = False                      # If set to True, only part of the whole data will be used - useful to make fast tests
+TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
+DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
+PRESETTING_EXPERIMENT: bool = False       # If set to True, restricts the time window used to the simulation - used to define the RSF output technique (either AUSC or punctual)
 if PRESETTING_EXPERIMENT:
     START_DATE = pd.to_datetime('2012-08-01')
     FINAL_DATE = pd.to_datetime('2014-05-01')
 else:
     START_DATE = pd.to_datetime('2012-08-01')
     FINAL_DATE = pd.to_datetime('2018-12-01')
+# Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
+# Values must be either 0 or 4
+# This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
+# data to the models (censored data) and evaluate if SA methods could benefit from it
+Y_GAP = 0
 
 class CreditScoringPipeline():
     def __init__(
-            self, input_path: str = INPUT_PATH, models: list = MODELS, purpose: str = PURPOSE,
+            self, input_path: str = INPUT_PATH, models: list = MODELS,
             plot_survival_curve: bool = PLOT_SURVIVAL_CURVE,
             n_surv_func: int = N_SURV_FUNC, sample: bool = SAMPLE, term60: bool = TERM60
             ):
         # Standard data
         self.models: list = models
         self.n_surv_func: int = n_surv_func
-        self.purpose: str = purpose
         self.input_path: str = input_path
         self.plot_survival_curve: bool = plot_survival_curve
         self.sample: bool = sample
@@ -93,7 +95,7 @@ class CreditScoringPipeline():
         self.data['last_pymnt_d'] = pd.to_datetime(self.data['last_pymnt_d'], format='%b-%Y')
 
         # Select by term
-        self.data = self.data[self.data["term60"] == TERM60]
+        self.data = self.data[self.data["term60"] == self.term60]
         self.data.drop(columns=["term60"], inplace=True)
 
         # Increase the defaulter harm
@@ -137,17 +139,21 @@ class CreditScoringPipeline():
         '''
         self.presetting_data()
         numeric_features, ohe_cat_feats, te_cat_feats, binary_features = self.parsing_data()
-        print("Selected purpose: ", self.purpose)
-        # Credit policy information
+        # Threshold definition strategies:
+        #   0 - Profit maximization
+        #   1 - Profitability maximization
+        #   2 - Betas method to maximize profit
+        #   3 - FPR=FNP method
+        #   4 - Betas method to maximize profitability
         if PRESETTING_EXPERIMENT:
             thresholds_to_test = [0]
         else:
-            thresholds_to_test = [0, 1, 2, 3, 4]
+            thresholds_to_test = [0, 1, 2, 3, 4] 
         for model_name, model, clf in self.models:
             for threshold_definition in thresholds_to_test:
                 # Print the model name
                 print(self.data['purpose'].unique())
-                print('========================================================')
+                print('='*50)
                 print(f'Model: {model}')
                 print(f'Model Name: {model_name}')
 
@@ -167,30 +173,26 @@ class CreditScoringPipeline():
                 )
 
                 if clf:
-                    model_instance: ClfModel = ClfModel(model_name, pipeline, self.data, purpose=PURPOSE)
+                    model_instance: ClfModel = ClfModel(model_name, pipeline, self.data)
                 else:
-                    model_instance: SAModel = SAModel(model_name, pipeline, self.data, purpose=PURPOSE, n_surv_func=6)
-
-                if model_name == "CPH":
-                    Y_GAP = 0
-                else:
-                    Y_GAP = 0
-
+                    model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
+                
                 if not PRESETTING_EXPERIMENT:
                     print(f"THRESHOLD DEFINITION: {threshold_definition}.")
                 else:
                     print(f"PRELIMINARY EXPERIMENT")
                 print(f"DEFAULTERS HARM: {DEFAULTER_HARM_FACTOR}")
                 credit_simulation_instance = CreditSimulation(
-                    model_instance, not clf, plot_surv_curve=PLOT_SURVIVAL_CURVE, threshold_definition=threshold_definition,
-                    start_date=START_DATE, final_date=FINAL_DATE, y_gap=Y_GAP, is_sample=SAMPLE, is_term60=TERM60,
+                    model=model_instance, sa=(not clf), plot_surv_curve=self.plot_survival_curve, threshold_definition=threshold_definition,
+                    start_date=START_DATE, final_date=FINAL_DATE, y_gap=Y_GAP, is_sample=self.sample, is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR, presetting_experiment=PRESETTING_EXPERIMENT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
 
                 # Finish iteration
-                print(f'{model} with threshold {threshold_definition} finished.\n========================================================')
+                print(f'{model} with threshold {threshold_definition} finished.')
+                print('='*50)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 import pandas as pd
 import numpy as np
 from sklearn.pipeline import Pipeline
-from functions.utils import Utils
+from Pipelines.functions.utils import Utils
 from sklearn.metrics import roc_auc_score
-from functions.cph_wrapper import CPHLifelinesWrapper
+from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 
 # TRAIN_TEST_COLUMNS = [
 #     'acc_now_delinq', 'acc_open_past_24mths',
@@ -53,25 +53,18 @@ TRAIN_TEST_COLUMNS = [
     ]
 
 class SAModel():
-    '''
+    r"""
     Train:
-        cov_data: months 1 to end_train_date
-        surv_data: months 1 to end_train_date (with last_pymnt_d related to the date we have at the moment -
-        so it is equal to the real last_pymnt_d if end_train_date > last_pymnt_d and it is equal to end_train_date
-        if last_pymnt_d > end_train_date)
-
+        X_train: contains the features of the observations whose issue dates fall between month 1 (START_DATE) and end_train_date
+        y_train: contains the survival label (tuple with censoring indicator and survival time) of the observations in X_train defined in month y_date.
     Test:
-        Used to evaluate the performance of the model in a new data.
-        The idea is to take all people that asked for the loan in the test_date and see how the model predict the
-        behavior of those people. Then, we can compare the result with the excpted output using the database.
-
-        cov_data: month test_date = end_train_date + 2
-        surv_data: month test_date = end_train_date + 2 (with last_pymnt_d equals to its real value)
-    '''
+        X_test: contains the features of the observations whose issue date occured on month test_date
+        y_test: contains tuples indicating the survival label of observations in X_test
+    """
     def __init__(
             self, name: str, pipeline: Pipeline, data: pd.DataFrame,
-            output_month: int = 7, train_test_columns: list = TRAIN_TEST_COLUMNS,
-            purpose: str = "", n_surv_func: int = 500, svm: bool = 0
+            output_month: int = 8, train_test_columns: list = TRAIN_TEST_COLUMNS,
+            n_surv_func: int = 500, svm: bool = 0
             ) -> None:
         # Standard data
         self.name: str = name
@@ -80,7 +73,6 @@ class SAModel():
         self.output_month: int = output_month
         self.svm: bool = svm
         self.train_test_columns: list = train_test_columns
-        self.purpose: str = purpose
         self.n_surv_func: int = n_surv_func
         # Training data
         self.X_train: pd.DataFrame = None
@@ -107,10 +99,8 @@ class SAModel():
             pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
             ) -> float:
         '''
-        Define a custom scorer to evaluate the model performance.
-        It uses get_sa_model_output to access the probabilities predicted
-        by the estimator in the given pipeline pipe. The model output
-        is the probability of the person being a defaulter in the 2nd month.
+        Define a custom scorer to evaluate the model performance. The score is defined as one minus the probability
+        given by the survival curve on month 8.
         '''
         output_month = 8
         # Get the model output
@@ -120,7 +110,6 @@ class SAModel():
         if isinstance(model, CPHLifelinesWrapper):
             probs = 1 - train_pred_surv.iloc[output_month].to_numpy()
         else:
-            # probs = [1 - row.y[output_month] for row in train_pred_surv]
             probs = 1 - train_pred_surv[:, output_month]
         y_pred = Utils.quantile_normalization(probs)
         # Get the true values
@@ -134,9 +123,7 @@ class SAModel():
             pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
             ) -> float:
         '''
-        Define a custom scorer to evaluate the model performance.
-        It uses get_svm_model_output to access the probabilities predicted
-        by the estimator in the given pipeline.
+        Define a custom scorer to evaluate the SVM model performance.
         '''
         # Get the model output
         survival_risk = pipeline.predict(X)
@@ -146,12 +133,13 @@ class SAModel():
         # Calculate the score using the output and y_true
         score = roc_auc_score(y_true, y_pred)
         return score
+    
     @staticmethod
     def ausc_custom_scorer(
         pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
     ) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the area under survival curve. It's a number between 0 and 1, where
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
@@ -168,17 +156,13 @@ class SAModel():
             y_date: pd.Timestamp, hyperparameters_tuning: bool = False
             ) -> None:
         '''
-        Set the data to train the SA model.
+        Set the data to train the SA model. It also defines the sample weights used in the fit based on 
+        how censured each observation is.
         '''
         # Set cov_data
-        if self.purpose:
-            X_train = self.data [
-                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date) & (self.data['purpose'] == self.purpose)
-            ].copy()
-        else:
-            X_train = self.data [
-                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
-            ].copy()
+        X_train = self.data [
+            (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
+        ].copy()
 
         # Extract infos from the cov_data
         self.train_ids = X_train['id'].to_numpy()
@@ -234,24 +218,24 @@ class SAModel():
             (last_pymnt.dt.month - issue_d.dt.month)
         ) / 36.0
 
-        # 2. Initialize weights
+        # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
 
-        # 3. Apply rules in bulk
-        # Rule 1: status == 1 OR last_pymnt ≤ cutoff → weight = 1
+        # Apply rules in bulk
+        # Rule 1: status == 1 OR last_pymnt ≤ cutoff -> weight = 1
         mask1 = (y_train['status'] == 1) | (last_pymnt <= cutoff)
         sample_weights[mask1] = 1.0
 
-        # Rule 2: last_pymnt ≥ y_date → weight = months_since_issue
+        # Rule 2: last_pymnt ≥ y_date -> weight = months_since_issue
         mask2 = last_pymnt >= y_date
         sample_weights[mask2] = months_since_issue[mask2]
 
-        # Rule 3: cutoff < last_pymnt < y_date AND profit < 0 → weight = min(months_since_last, 0.2)
+        # Rule 3: cutoff < last_pymnt < y_date AND profit < 0 -> weight = min(months_since_last, 0.2)
         mask3 = (last_pymnt > cutoff) & (last_pymnt < y_date)
         mask3_neg = mask3 & (y_train['profit'] < 0)
         sample_weights[mask3_neg] = np.minimum(months_since_last[mask3_neg], 0.2)
 
-        # Rule 4: cutoff < last_pymnt < y_date AND profit ≥ 0 → weight = 0.8
+        # Rule 4: cutoff < last_pymnt < y_date AND profit ≥ 0 -> weight = 0.8
         mask3_pos = mask3 & (y_train['profit'] >= 0)
         sample_weights[mask3_pos] = 0.8
 
@@ -323,7 +307,7 @@ class SAModel():
 
     def get_surv_curve_sample(self) -> tuple[np.ndarray, np.ndarray]:
         '''
-        Return the x and y data to plot a survival function for each person
+        Return the x and y data to plot a survival function for each observation
         based on the output of the model.
         '''
         if self.X_test is None:
@@ -335,19 +319,16 @@ class SAModel():
 
     def apply_punctual_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the model. It's a number between 0 and 1, where
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
-
-        Returns also a data frame that contains statistical information about each month.
-
         OBS.: In the survival function returned by the method "predict_survival_function",
         each value indicates the probability of the person being alive (non-defaulter) at the corresponding time.
         So when we get the output, we calculate (1 - prob) to get
             - 1 for defaulter and
             - 0 for non-defaulter.
-        Besides that, we choose the output to be the prob in the output_month (parameter).
+        Besides that, we choose the output to be the prob in the output_month (class attribute with 8 as the standard value).
         '''
         if self.X_train is None or self.X_test is None:
             raise ValueError('Train or test data is not set yet.')
@@ -358,7 +339,6 @@ class SAModel():
         if isinstance(model, CPHLifelinesWrapper):
             survival_probs = train_pred_surv.iloc[self.output_month].to_numpy()
         else:
-            # survival_probs = np.array([row.y[self.output_month] for row in train_pred_surv])
             survival_probs = train_pred_surv[:, self.output_month]
         train_probs = 1 - survival_probs
         self.y_train_scores = Utils.quantile_normalization(train_probs)
@@ -370,14 +350,13 @@ class SAModel():
         if isinstance(model, CPHLifelinesWrapper):
             survival_probs = test_pred_surv.iloc[self.output_month].to_numpy()
         else:
-            # survival_probs = np.array([row.y[self.output_month] for row in test_pred_surv])
             survival_probs = test_pred_surv[:, self.output_month]
         test_probs = 1 - survival_probs
         self.y_test_scores = Utils.quantile_normalization(test_probs)
 
     def apply_ausc_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the area under survival curve. It's a number between 0 and 1, where
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
@@ -386,21 +365,19 @@ class SAModel():
         times = model.event_times_
 
         train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
-        # train_probs = np.array([np.trapz(x=row.x, y=row.y) for row in train_pred_surv])
         train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
         self.y_train_scores = Utils.quantile_normalization(train_probs)
         self.y_train_scores = 1 - self.y_train_scores
         self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
         test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
-        # test_probs = np.array([np.trapz(x=row.x, y=row.y) for row in test_pred_surv])
         test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
         self.y_test_scores = Utils.quantile_normalization(test_probs)
         self.y_test_scores = 1 - self.y_test_scores
 
     def apply_svm_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the SVM model.
         For the FastKernelSurvival and FastSurvival:
             - Lower ranks indicate shorter survival, higher ranks longer survival.
@@ -419,7 +396,7 @@ class SAModel():
 
     def apply_gradient_mean_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the survival function gradient mean.
         '''
         train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
@@ -432,7 +409,7 @@ class SAModel():
 
     def apply_gradient_diff_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the gradient of the survival function.
         '''
         train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
@@ -450,7 +427,7 @@ class SAModel():
 
     def apply_months_diff_output(self) -> None:
         '''
-        Get a list of values that indicate the people probability of becoming
+        Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the difference between the probabilities in 2 different months
         of the survival curve.
         '''

@@ -52,26 +52,22 @@ TRAIN_TEST_COLUMNS = [
 class ClfModel():
     '''
     Train:
-        X_train: months 1 to X_train_end_date (features)
-        Y_train: month (Y_train_date = X_train_end_date + 4) - corresponding to a boolean value that indicates whether
-                the data in X_train is or isn't a defaulter in month Y_train_date.
-                The person is a defaulter if last_pymnt_d < Y_train_date and loan_status = 'Charged Off' or 'Default';
-                otherwise he isn't.
+        X_train: contains the features of the observations whose issue dates fall between month X_start_date and X_end_date
+        y_train: contains the label of the observations in X_train defined in month y_date.
+                The observation is only considered to be a defaulter if last_pymnt_d < y_date - 4 and label == 1
 
     Test:
-        X_test: features of the month (test_date = Y_train_date + 1)
-        Y_test: corresponding to a boolean variable that indicates whether the people that asked for loan in
-                test_date is a defaulter or not. It's the real value - the one indicated by the data base (loan_status).
+        X_test: contains the features of the observations whose issue date occured on month test_date
+        y_test: simply indicates whether the loan in X_test indeed became a defaulter or not (copies the column label)
     '''
     def __init__(
-            self, name: str, pipeline: Pipeline, data: pd.DataFrame = None, purpose: str = "",
+            self, name: str, pipeline: Pipeline, data: pd.DataFrame = None,
             train_test_columns: list = TRAIN_TEST_COLUMNS,
             ) -> None:
         # Standard data
         self.name: str = name
         self.pipeline: Pipeline = pipeline
         self.data: pd.DataFrame = data
-        self.purpose: str = purpose
         self.train_test_columns: list = train_test_columns
         # Training data
         self.X_train: pd.DataFrame = None
@@ -98,19 +94,13 @@ class ClfModel():
             y_date: pd.Timestamp
             ) -> None:
         '''
-        Set the train data for the classifier models.
-        The y_train verifies the classification in Y_date (= X_end_data + 4 months) of the people that
-        requested the loan between X_sart_date and X_end_date.
+        Set the train data for the classifier models. It also defines the sample weights used in the fit based on 
+        how censured each observation is.
         '''
         # X_train
-        if self.purpose:
-            X_train = self.data[
-                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date) & (self.data['purpose'] == self.purpose)
-            ].copy()
-        else:
-            X_train = self.data[
-                (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
-            ].copy()
+        X_train = self.data[
+            (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
+        ].copy()
 
         # Initialize y_train
         y_train = X_train.copy()
@@ -159,24 +149,24 @@ class ClfModel():
             (last_pymnt.dt.month - issue_d.dt.month)
         ) / 36.0
 
-        # 2. Initialize weights
+        # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
 
-        # 3. Apply rules in bulk
-        # Rule 1: classification == 1 OR last_pymnt ≤ cutoff → weight = 1
+        # Apply rules in bulk
+        # Rule 1: classification == 1 OR last_pymnt ≤ cutoff -> weight = 1
         mask1 = (y_train['classification'] == 1) | (last_pymnt <= cutoff)
         sample_weights[mask1] = 1.0
 
-        # Rule 2: last_pymnt ≥ y_date → weight = months_since_issue
+        # Rule 2: last_pymnt ≥ y_date -> weight = months_since_issue
         mask2 = last_pymnt >= y_date
         sample_weights[mask2] = months_since_issue[mask2]
 
-        # Rule 3: cutoff < last_pymnt < y_date AND profit < 0 → weight = min(months_since_last, 0.2)
+        # Rule 3: cutoff < last_pymnt < y_date AND profit < 0 -> weight = min(months_since_last, 0.2)
         mask3 = (last_pymnt > cutoff) & (last_pymnt < y_date)
         mask3_neg = mask3 & (y_train['profit'] < 0)
         sample_weights[mask3_neg] = np.minimum(months_since_last[mask3_neg], 0.2)
 
-        # Rule 4: cutoff < last_pymnt < y_date AND profit ≥ 0 → weight = 0.8
+        # Rule 4: cutoff < last_pymnt < y_date AND profit ≥ 0 -> weight = 0.8
         mask3_pos = mask3 & (y_train['profit'] >= 0)
         sample_weights[mask3_pos] = 0.8
 

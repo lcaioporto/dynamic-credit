@@ -223,24 +223,7 @@ class CreditSimulation():
                 print(f'Number of defaulters in train to fit: {sum(self.model.y_train)}')
                 print(f'Ratio of defaulters in train to fit: {np.mean(self.model.y_train)}')
 
-            # for col in ['addr_state', 'sub_grade', 'purpose', 'home_ownership', 'grade', 'title']:
-            #     print(f'Column: {col}')
-            #     print(self.model.X_train[col].value_counts())
-            #     print()
-
-            # # Build OHE step only
-            # ohe = OneHotEncoder(drop='first', handle_unknown='ignore')
-            # X_ohe = ohe.fit_transform(self.model.X_train[['addr_state', 'sub_grade', 'purpose', 'home_ownership', 'grade', 'title']])
-
-            # # Use VarianceThreshold and analyze
-            # selector = VarianceThreshold(threshold=1e-4)
-            # X_selected = selector.fit_transform(X_ohe)
-
-            # # Optional: Inspect which columns were dropped
-            # dropped = [col for col, keep in zip(ohe.get_feature_names_out(), selector.get_support()) if not keep]
-            # print("Dropped low-variance OHE columns:", dropped)
             self.model.pipeline.fit(self.model.X_train, self.model.y_train, model__sample_weight=self.model.sample_weights)
-            # self.model.pipeline.fit(self.model.X_train, self.model.y_train)
             print("Fitting finished!")
 
             # Choose technique to define the credit scores
