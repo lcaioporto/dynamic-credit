@@ -19,6 +19,6 @@ q = (
     )
 )
 
-q.sink_parquet('../data/LCData_accptd-test.parquet')
+q.sink_parquet('../data/LCData_accptd.parquet')
 
 print("Conversion complete.")

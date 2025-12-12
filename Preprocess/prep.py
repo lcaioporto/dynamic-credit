@@ -158,7 +158,7 @@ STR_SHOULD_BE_NUMS = [
 
 
 def prep_data():
-    origin_file_path = '../Data/LCData_accptd.parquet'
+    origin_file_path = '../data/LCData_accptd.parquet'
 
     dat = pl.scan_parquet(origin_file_path)
 
@@ -219,7 +219,7 @@ def prep_data():
 
 def main():
     data = prep_data()
-    result_file_path = f'../Data/LCData_accptd-processed.parquet'
+    result_file_path = f'../data/LCData_accptd-processed.parquet'
     data.collect().write_parquet(result_file_path)
 
 
