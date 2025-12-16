@@ -597,7 +597,7 @@ for CLF in TYPES:
                 rs = RandomizedSearchCV(
                     sa,
                     param_distributions=params_dict,
-                    n_iter=1,
+                    n_iter=N_ITER,
                     scoring=scorer,
                     cv=cv_strategy,
                     n_jobs=1, # The lifelines library presents instability to work with parallellism and the Ranger Forest Survival requires too much memory to train and causes memory leak when parellelizing the search
