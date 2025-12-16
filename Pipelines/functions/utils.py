@@ -137,13 +137,13 @@ class Utils():
             dict[si] = dict.get(si, 0) + val
 
     @staticmethod
-    def map_scores_val_defaulter_non_defaulter(
-            scores: list, labels: list, vals: list, d_profit_defaulter: dict, d_profit_non_defaulter: dict
-            ) -> None:
+    def map_scores_val_defaulter_non_defaulter(scores: list, labels: list, vals: list) -> None:
         '''
         Map the scores in the profit list. The values are summed for each score, so each one is maped
         to its respective total profit. There are two dictionaries, one for defaulters and another for non-defaulters.
         '''
+        d_profit_defaulter = {}
+        d_profit_non_defaulter = {}
 
         for i in range(len(scores)):
             si = round(scores[i], 2)
@@ -153,6 +153,8 @@ class Utils():
                 d_profit_defaulter[si] = d_profit_defaulter.get(si, 0) + val
             else:
                 d_profit_non_defaulter[si] = d_profit_non_defaulter.get(si, 0) + val
+        
+        return (d_profit_defaulter, d_profit_non_defaulter)
 
     @staticmethod
     def map_scores_to_profitability(dict_profit: dict, dict_loan_amnt: dict) -> dict:

@@ -250,22 +250,25 @@ class CreditSimulation():
                 raise ValueError("There is no already labeled data in your train. Increase the training set to have usable data for the threshold definition.")
 
             # Get train monthly infos to define the thresh using the training data
-            (dict_cum_profitability, train_quantity_per_score,
-            monthly_train_profit, monthly_loan_amnt
+            # The _dict suffix in the variable name indicates that the variable is a dictionary mapping scores (keys) to the quantity specified by the name (values)
+            (train_cumulative_profitability_dict, train_quantity_per_score_dict,
+            train_profit_dict, train_loan_amnt_dict
             ) = Utils.get_monthly_infos_dicts(
                 self.model.y_train_scores_ended_loans, self.model.train_profit, self.model.train_loan_amnt
             )
 
-            train_monthly_def_profit, train_monthly_non_def_profit = {}, {}
-            Utils.map_scores_val_defaulter_non_defaulter(
+            (train_def_profit_dict, 
+            train_non_def_profit_dict
+            ) = Utils.map_scores_val_defaulter_non_defaulter(
                 self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                self.model.train_profit, train_monthly_def_profit, train_monthly_non_def_profit
+                self.model.train_profit
             )
 
-            train_monthly_def_loan_amnt, train_monthly_non_def_loan_amnt = {}, {}
-            Utils.map_scores_val_defaulter_non_defaulter(
+            (train_def_loan_amnt_dict,
+            train_non_def_loan_amnt_dict
+            ) = Utils.map_scores_val_defaulter_non_defaulter(
                 self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                self.model.train_loan_amnt, train_monthly_def_loan_amnt, train_monthly_non_def_loan_amnt
+                self.model.train_loan_amnt
             )
 
             print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans)}')
@@ -273,18 +276,18 @@ class CreditSimulation():
 
             if self.threshold_definition == 0:
                 threshold = Utils.use_profit_maximization_to_define_thresh(
-                    monthly_train_profit, train_quantity_per_score,
-                    train_monthly_def_profit, train_monthly_non_def_profit, show=False
+                    train_profit_dict, train_quantity_per_score_dict,
+                    train_def_profit_dict, train_non_def_profit_dict, show=False
                 )
             elif self.threshold_definition == 1:
                 threshold, _ = Utils.use_profitability_to_define_thresh(
-                    dict_cum_profitability, show=False
+                    train_cumulative_profitability_dict, show=False
                 )
             elif self.threshold_definition == 2:
                 # Firstly, let's add the data of this current month to the betas_dict.
-                defaulters_total_profit = sum(train_monthly_def_profit.values())
+                defaulters_total_profit = sum(train_def_profit_dict.values())
                 number_of_defaulters_considered_to_calculate_profit = sum(self.model.y_train_true_ended_loans)
-                non_defaulters_total_profit = sum(train_monthly_non_def_profit.values())
+                non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
                 number_of_non_defaulters_considered_to_calculate_profit = len(self.model.y_train_true_ended_loans) - number_of_defaulters_considered_to_calculate_profit
 
                 new_non_defaulters_tuple = (non_defaulters_total_profit, number_of_non_defaulters_considered_to_calculate_profit)
@@ -302,10 +305,10 @@ class CreditSimulation():
                     self.model.y_train_true_ended_loans, self.model.y_train_scores_ended_loans
                 )
             elif self.threshold_definition == 4:
-                defaulters_total_profit = sum(train_monthly_def_profit.values())
-                loan_amnt_of_defaulters_considered_to_calculate_profit = sum(train_monthly_def_loan_amnt.values())
-                non_defaulters_total_profit = sum(train_monthly_non_def_profit.values())
-                loan_amnt_of_non_defaulters_considered_to_calculate_profit = sum(train_monthly_non_def_loan_amnt.values())
+                defaulters_total_profit = sum(train_def_profit_dict.values())
+                loan_amnt_of_defaulters_considered_to_calculate_profit = sum(train_def_loan_amnt_dict.values())
+                non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
+                loan_amnt_of_non_defaulters_considered_to_calculate_profit = sum(train_non_def_loan_amnt_dict.values())
 
                 new_non_defaulters_tuple = (non_defaulters_total_profit, loan_amnt_of_non_defaulters_considered_to_calculate_profit)
                 new_defaulters_tuple = (defaulters_total_profit, loan_amnt_of_defaulters_considered_to_calculate_profit)
