@@ -70,31 +70,6 @@ TRAIN_TEST_COLUMNS = [
     'f_initial_list_status', 'loan_amnt/annual_inc'
     ]
 
-# Without LC features: 'installment', 'sub_grade' and 'grade'
-# Without correlated features: 'fico_range_low', 'num_rev_tl_bal_gt_0', 'open_acc', 'tot_hi_cred_lim'
-# TRAIN_TEST_COLUMNS = [
-#     'acc_now_delinq', 'acc_open_past_24mths',
-#     'annual_inc', 'avg_cur_bal',
-#     'bc_open_to_buy', 'bc_util', 'delinq_2yrs', 'delinq_amnt', 'dti',
-#     'emp_length', 'fico_range_high', 'inq_last_6mths',
-#     'loan_amnt', 'mo_sin_old_il_acct',
-#     'mo_sin_old_rev_tl_op', 'mo_sin_rcnt_rev_tl_op', 'mo_sin_rcnt_tl',
-#     'mort_acc', 'mths_since_last_delinq', 'mths_since_last_major_derog',
-#     'mths_since_last_record', 'mths_since_recent_bc',
-#     'mths_since_recent_bc_dlq', 'mths_since_recent_inq',
-#     'mths_since_recent_revol_delinq', 'num_accts_ever_120_pd',
-#     'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_sats', 'num_bc_tl',
-#     'num_il_tl', 'num_op_rev_tl', 'num_rev_accts',
-#     'num_sats', 'num_tl_120dpd_2m', 'num_tl_30dpd', 'num_tl_90g_dpd_24m',
-#     'num_tl_op_past_12m', 'pct_tl_nvr_dlq', 'percent_bc_gt_75',
-#     'pub_rec', 'pub_rec_bankruptcies', 'revol_bal', 'revol_util',
-#     'tax_liens', 'tot_coll_amt', 'tot_cur_bal',
-#     'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
-#     'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
-#     'purpose', 'home_ownership', 'title',
-#     'f_initial_list_status', 'loan_amnt/annual_inc'
-#     ]
-
 TRAIN_TEST_COLUMNS.append("group")
 
 def preprocessor_pipeline(num_feats, ohe_cat_feats, te_cat_feats, bin_feats):
@@ -612,11 +587,6 @@ for CLF in TYPES:
                 train_survival_data['diff_months'] += 1
                 test_survival_data['diff_months'] += 1
                 added = 1
-            if ('cox' in title):
-                # The lifelines library presents instability to work with parallellism
-                jobs = 1
-            else:
-                jobs = N_JOBS
             if params != []:
                 # Define the dictionary of parameters
                 params_dict = {}
@@ -630,7 +600,7 @@ for CLF in TYPES:
                     n_iter=1,
                     scoring=scorer,
                     cv=cv_strategy,
-                    n_jobs=jobs,
+                    n_jobs=1, # The lifelines library presents instability to work with parallellism and the Ranger Forest Survival requires too much memory to train and causes memory leak when parellelizing the search
                     random_state=0,
                     error_score='raise'
                 )
