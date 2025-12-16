@@ -1,15 +1,12 @@
 import pandas as pd
 import numpy as np
 from Pipelines.functions.utils import Utils
-import matplotlib.pyplot as plt
 from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.clf_functions import ClfModel
-from sklearn.metrics import roc_curve, auc, roc_auc_score
+from sklearn.metrics import roc_auc_score
 from itertools import accumulate, zip_longest
 import os
 import json
-from sklearn.preprocessing import StandardScaler, TargetEncoder, OneHotEncoder
-from sklearn.feature_selection import VarianceThreshold
 
 class CreditSimulation():
     def __init__(
@@ -36,7 +33,7 @@ class CreditSimulation():
         self.start_date: pd.Timestamp = start_date
         self.start_year: pd.Timestamp = None
         self.start_month: pd.Timestamp = None
-        self.end_train_date: pd.Timestamp = None
+        # self.test_gap is the number of months between the end train date and the date in which the test will be made
         self.test_gap: int = None
         # Lists
         # List of the model ROC AUC performance in each iteration
@@ -70,6 +67,7 @@ class CreditSimulation():
                                     0: [],
                                     1: []
                                 }
+        # It follows the same idea of the self.betas_dict_for_profit_maximization, but to calculate profitability
         self.betas_dict_for_profitability_maximization: dict[int, list] = {
                                     0: [],
                                     1: []
@@ -78,9 +76,7 @@ class CreditSimulation():
 
     def set_time_params(self) -> None:
         '''
-        Define time parameters.
-        Note that it does not make sense to pass True to START_SR_4MONTHS and START_SL_4MONTHS at the same time.
-        SR stands for shift right; SL stands for shift left.
+        Define initial time parameters according to y_gap and predefined variables.
         '''
         self.X_train_start_date = self.start_date
 
@@ -102,11 +98,10 @@ class CreditSimulation():
         self.X_train_end_date = self.X_train_start_date + pd.DateOffset(months=X_TRAIN_INITIAL_SIZE-1)
 
         print(f"X_TRAIN_INITIAL_SIZE: {X_TRAIN_INITIAL_SIZE}, Y_TRAIN_GAP: {Y_TRAIN_GAP}")
-        self.test_gap = 1
+        self.test_gap = 1 # One means that the test will ocurr right after the last date used to train
         self.y_train_date = self.X_train_end_date + pd.DateOffset(months=Y_TRAIN_GAP)
 
         # String auxiliars to print running state
-        self.end_train_date = self.y_train_date
         self.start_year = self.X_train_start_date.year
         self.start_month = self.X_train_start_date.month
 
@@ -126,6 +121,10 @@ class CreditSimulation():
             'ended_loans_mask': self.model.ended_loans_mask
         }
         # Use zip_longest to pad shorter lists with None
+        # This is necessary because self.model.train_profit and self.model.train_loan_amnt are defined in a limited
+        # part of the data (only those loans already finalized), making their lists shorter
+        # Special care must be taken when analyzing this data to consider that the self.model.train_profit and self.model.train_loan_amnt
+        # are not in the same order of the rest of the data. One must utilize the ended_loans_mask to know to which values they correspond (in order).
         rows = list(zip_longest(*training_data.values()))
         training_df_data = pd.DataFrame(rows, columns=training_data.keys())
         training_df_data.to_parquet(f"{self.output_dir_root}/iterations/{self.model.name}_it{count}_train.parquet", engine="pyarrow")
@@ -146,7 +145,9 @@ class CreditSimulation():
         print("Iteration data saved!")
 
     def save_results(self) -> None:
-        # Define the duration string
+        '''
+        Save the final results of the credit simulation for a specific model.
+        '''
         acceptance_rate_list = [self.lst_acc[i] / (self.lst_acc[i] + self.lst_rej[i]) for i in range(len(self.lst_acc))]
 
         # Save all the main statistics obtained from the simulation
@@ -178,28 +179,26 @@ class CreditSimulation():
 
     def credit_simulation(self) -> None:
         '''
-        Simulate a rolling through time window in which the given model is trained and tested
-        every iteration.
+        Simulate a full memory sliding-window approach. The given model is constantly trained and tested every iteration.
         '''
         os.makedirs(f"{self.output_dir_root}", exist_ok=True)
         self.set_time_params()
         count: int = 0
         print(f"X_TRAIN_START_DATE: {self.X_train_start_date}")
         print(f"X_TRAIN_END_DATE: {self.X_train_end_date}")
-        print(f"END TRAIN DATE: {self.end_train_date}")
+        print(f"Y TRAIN DATE (end train date): {self.y_train_date}")
         print(f"FINAL DATE: {self.final_date}")
 
-        # Calculate the total number of iterations to inform the user the program execution progress
-        n_months_total = (self.final_date.to_period("M") - self.end_train_date.to_period("M")).n
+        # Calculate the total number of iterations to inform the user the simulation execution progress
+        n_months_total = (self.final_date.to_period("M") - self.y_train_date.to_period("M")).n
         N_ITERATIONS = max(0, n_months_total + 1 - (self.test_gap))
 
-        while (self.end_train_date + pd.DateOffset(months=self.test_gap+1)) <= self.final_date:
+        while (self.y_train_date + pd.DateOffset(months=self.test_gap+1)) <= self.final_date:
             # Set the limits for training and testing data
             if count > 0:
                 self.y_train_date += pd.DateOffset(months=1)
                 self.X_train_end_date += pd.DateOffset(months=1)
-                self.end_train_date += pd.DateOffset(months=1)
-            test_date = self.end_train_date + pd.DateOffset(months=self.test_gap)
+            test_date = self.y_train_date + pd.DateOffset(months=self.test_gap)
 
             # Visualize dates
             self.utils.print_dates(self.X_train_start_date, self.X_train_end_date, self.y_train_date, test_date, self.start_year)
@@ -245,7 +244,8 @@ class CreditSimulation():
                 print(f'Progress: {count}/{N_ITERATIONS}')
                 print(f'ROC AUC: {self.AUC_list[-1]}')
                 continue
-
+            
+            # To define the threshold, only loans certainly already fully observed - ended loans (X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)) - are considered
             if self.model.y_train_scores_ended_loans.size == 0:
                 raise ValueError("There is no already labeled data in your train. Increase the training set to have usable data for the threshold definition.")
 
@@ -268,7 +268,6 @@ class CreditSimulation():
                 self.model.train_loan_amnt, train_monthly_def_loan_amnt, train_monthly_non_def_loan_amnt
             )
 
-
             print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans)}')
             print(f'Test ROC AUC: {self.AUC_list[-1]}')
 
@@ -279,7 +278,7 @@ class CreditSimulation():
                 )
             elif self.threshold_definition == 1:
                 threshold, _ = Utils.use_profitability_to_define_thresh(
-                    dict_cum_profitability, show=True
+                    dict_cum_profitability, show=False
                 )
             elif self.threshold_definition == 2:
                 # Firstly, let's add the data of this current month to the betas_dict.
@@ -298,7 +297,6 @@ class CreditSimulation():
                     self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
                     self.betas_dict_for_profit_maximization, show=False
                 )
-
             elif self.threshold_definition == 3:
                 threshold = Utils.find_fpr_fnr_equal_threshold(
                     self.model.y_train_true_ended_loans, self.model.y_train_scores_ended_loans
@@ -319,9 +317,8 @@ class CreditSimulation():
                     self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
                     self.betas_dict_for_profitability_maximization, show=True
                 )
-
             else:
-                raise ValueError("Invalid threshold definition. It must be 0, 1, 2 or 3.")
+                raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")
 
             print(f'Selected threshold: {threshold}')
             print(f'Ratio of samples below the threshold in train {np.mean(self.model.y_train_scores_ended_loans < threshold)}')
@@ -361,9 +358,8 @@ class CreditSimulation():
             if self.plot_surv_curve and self.sa and self.model.name != 'IPCRidge':
                 if count == 0:
                     self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample()
-                elif self.end_train_date == self.final_date:
+                elif self.y_train_date == self.final_date:
                     self.surv_x2, self.surv_y2 = self.model.get_surv_curve_sample()
-
 
             count += 1
             print(f'Progress: {count}/{N_ITERATIONS}')

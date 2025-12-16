@@ -183,9 +183,9 @@ class Utils():
             ) -> tuple[dict, dict, dict, dict, list, list]:
         '''
         Get the following dictionaries:
-            - monthly profitability dictionary (dict_profitability),
-            - count of samples for each score (count_si),
-            - monthly profit dictionary (monthly_profit), which calculates the total profit for each score,
+            - monthly profitability dictionary (dict_profitability), which calculates the cumulative profitability for each score;
+            - count of samples for each score (count_si);
+            - monthly profit dictionary (monthly_profit), which calculates the total profit for each score;
             - monthly loan amount dictionary (monthly_loan_amnt), which calculates the total loan amount for each score.
         '''
         dict_cum_profitability = {}
@@ -567,9 +567,9 @@ class Utils():
         Parameters
         ----------
         y_true : np.ndarray
-            The ground truth binary labels (0 or 1), where typically 1 = "bad" and 0 = "good".
+            The binary labels (0 or 1), where 1 = "bad" and 0 = "good".
         y_scores : np.ndarray
-            The predicted scores or probabilities for the positive class (e.g. bad credit).
+            The predicted scores or probabilities for the positive class.
         num_thresholds : int, optional
             The number of thresholds to consider between 0 and 1 (inclusive).
 
@@ -622,7 +622,7 @@ class Utils():
         d_profit_defaulter: dict,d_profit_non_defaulter: dict,  show: bool = 0,
         ) -> float:
         '''
-            Calculate the threshold that maximizes the profit.
+        Calculate the threshold that maximizes the profit.
         '''
         sorted_dict_score_profit = Utils.sort_dict(dict_score_profit)
         scores = list(sorted_dict_score_profit.keys())

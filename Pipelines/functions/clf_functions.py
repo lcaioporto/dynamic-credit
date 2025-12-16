@@ -137,13 +137,15 @@ class ClfModel():
         last_pymnt = pd.to_datetime(y_train['last_pymnt_d'])
 
         cutoff = y_date - pd.DateOffset(months=4)
-        # Year/month differences between y_date and issue_d
+        # Percentage of how much of the loan we have already observed in relation to the original contract length
+        # Uses the difference in months between y_date and issue_d
         months_since_issue = (
             (y_date.year - issue_d.dt.year) * 12 +
             (y_date.month - issue_d.dt.month)
         ) / 36.0
 
-        # Year/month differences between last_pymnt and issue_d
+        # Percentage of how long the loan indeed lasted in relation to the original contract length
+        # Uses the difference in months between last_pymnt and issue_d
         months_since_last = (
             (last_pymnt.dt.year - issue_d.dt.year) * 12 +
             (last_pymnt.dt.month - issue_d.dt.month)

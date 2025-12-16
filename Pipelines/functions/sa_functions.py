@@ -179,7 +179,7 @@ class SAModel():
 
         self.ended_loans_mask = np.ravel(mask_cutoff_date)
 
-        # Remove the survival parameters and columns that leak information
+        # Remove the columns that leak information
         self.X_train = X_train[self.train_test_columns]
 
         # Target vector
@@ -206,13 +206,15 @@ class SAModel():
         last_pymnt = pd.to_datetime(y_train['last_pymnt_d'])
 
         cutoff = y_date - pd.DateOffset(months=4)
-        # Year/month differences between y_date and issue_d
+        # Percentage of how much of the loan we have already observed in relation to the original contract length
+        # Uses the difference in months between y_date and issue_d
         months_since_issue = (
             (y_date.year - issue_d.dt.year) * 12 +
             (y_date.month - issue_d.dt.month)
         ) / 36.0
 
-        # Year/month differences between last_pymnt and issue_d
+        # Percentage of how long the loan indeed lasted in relation to the original contract length
+        # Uses the difference in months between last_pymnt and issue_d
         months_since_last = (
             (last_pymnt.dt.year - issue_d.dt.year) * 12 +
             (last_pymnt.dt.month - issue_d.dt.month)
@@ -221,7 +223,7 @@ class SAModel():
         # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
 
-        # Apply rules in bulk
+        # Apply rules
         # Rule 1: status == 1 OR last_pymnt ≤ cutoff -> weight = 1
         mask1 = (y_train['status'] == 1) | (last_pymnt <= cutoff)
         sample_weights[mask1] = 1.0
@@ -242,9 +244,12 @@ class SAModel():
         self.sample_weights = sample_weights.to_numpy(dtype='float64')
         # Replace zeros in sample_weights with a very small positive value
         self.sample_weights = np.clip(self.sample_weights, 1e-6, None)
+
+        # Verify unexpected behavior
         if (self.sample_weights < 0).any():
             raise ValueError("sample_weights contains negative values.")
 
+        # Verify unexpected behavior
         if (self.sample_weights == 0).any():
             print("y_date:", y_date)
             print("Samples with sample_weight = 0:")
@@ -252,17 +257,24 @@ class SAModel():
             print("classification:\n", y_train.loc[mask, 'status'])
             print("issue_d:\n", issue_d[mask])
             print("last_pymnt:\n", last_pymnt[mask])
-            raise ValueError("sample_weights contains negative values.")
+            raise ValueError("sample_weights contains zero.")
 
+        # Update the last payment date column to the true time in which the loan was lastly observed
+        # If the status is set to zero, or the sample is censured (last observation occured at the current month) or it is a good payer (last observation occurred on the original value)
+        # Otherwise, we know a default event ocurred and the last_pymnt_d indicates the moment in which the borrower stopped paying, although more payments were expected
+        # In this last case, we consider then that the last observable date was at the moment in which the lender accepted that it would not receive more money (four months after the registered last payment date)
         y_train['last_pymnt_d'] = np.where(
             y_train['status'] == 0,
             y_train['last_pymnt_d'].apply(lambda x: min(x, y_date)),
             y_train['last_pymnt_d'] + pd.DateOffset(months=4)
         )
+
+        # Calculate the difference in months between the updated last_pymnt_d and issue_d
         y_train['diff_months'] = (
             (abs(y_train['last_pymnt_d'].dt.year - y_train['issue_d'].dt.year)) * 12 + y_train['last_pymnt_d'].dt.month - y_train['issue_d'].dt.month
         ).astype('<f8')
 
+        # SVM models break if zero appears on the survival times
         if self.svm:
             # Add 1 to ignore time values equal to 0
             y_train['diff_months'] += 1
@@ -275,11 +287,11 @@ class SAModel():
         '''
         Set the data to test the SA model.
         '''
-        # Set cov_data
+        # Set X_test
         X_test = self.data [
             (self.data['issue_d'] == date)
         ].copy()
-        # Extract infos from the cov_data
+        # Extract infos from the X_test
         self.test_loan_amnt = X_test['loan_amnt'].to_numpy()
         self.test_profit = X_test['profit'].to_numpy()
         self.test_ir = X_test['int_rate'].to_numpy()
@@ -294,6 +306,7 @@ class SAModel():
         ).astype('<f8')
         y_test.loc[y_test['status'] == 1, 'diff_months'] += 4
 
+        # SVM models break if zero appears on the survival times
         if self.svm:
             # Add 1 to ignore time values equal to 0
             y_test['diff_months'] += 1
