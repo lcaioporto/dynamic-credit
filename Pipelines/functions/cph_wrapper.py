@@ -45,7 +45,7 @@ class CPHLifelinesWrapper(BaseEstimator, RegressorMixin):
         }
 
         if sample_weight is not None:
-            df['_sample_weights'] = sample_weight
+            df['_sample_weights'] = np.array(sample_weight)
             fit_kwargs['weights_col'] = '_sample_weights'
 
         try:
