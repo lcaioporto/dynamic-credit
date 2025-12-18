@@ -22,10 +22,10 @@ import numpy as np
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 MODELS = [
     # ("CoxPH_gradient", CoxPHSurvivalAnalysis(alpha=100), 0),
-    # ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=1000, tol=0.1, random_state=42, class_weight='balanced'), 1),
+    # ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=1.623776739188721, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
     # ("LR_to_define_time_params", LogisticRegression(n_jobs=-1, max_iter=1000, random_state=42), 1),
     # ("IPCRidge", IPCRidge(alpha=100, tol=0.0001, random_state=42), 0),
-    # ("CPH", CPHLifelinesWrapper(penalizer=1.4677992676220695, l1_ratio=0.6), 0),
+    ("CPH", CPHLifelinesWrapper(penalizer=1.4677992676220695, l1_ratio=0.6), 0),
     # ("CPH_AUSC", CPHLifelinesWrapper(penalizer=1.4677992676220695, l1_ratio=0.6), 0),
     # ("CPH", CoxPHSurvivalAnalysis(alpha=10, tol=0.01), 0),
     # ("Cox's PH_to_define_time_params", CoxPHSurvivalAnalysis(alpha=100), 0),
@@ -34,11 +34,11 @@ MODELS = [
     # ("RSF_punctual", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
     # ("RSF_AUSC", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
     # ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0),
-    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0)
+    # ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0)
     # ("RSF_grad_diff", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
     ]
 
-INPUT_PATH = '../../Data/LCData_accptd-processed.parquet'
+INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
 N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE is set to true; defines the number of functions that will appear on the graphics
 SAMPLE: bool = False                      # If set to True, only part of the whole data will be used - useful to make fast tests
@@ -52,10 +52,10 @@ else:
     START_DATE = pd.to_datetime('2012-08-01')
     FINAL_DATE = pd.to_datetime('2018-12-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
-# Values must be either 0 or 4
+# Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
 # data to the models (censored data) and evaluate if SA methods could benefit from it
-Y_GAP = 0
+Y_GAP = 1
 
 class CreditScoringPipeline():
     def __init__(
@@ -154,7 +154,6 @@ class CreditScoringPipeline():
         for model_name, model, clf in self.models:
             for threshold_definition in thresholds_to_test:
                 # Print the model name
-                print(self.data['purpose'].unique())
                 print('='*50)
                 print(f'Model: {model}')
                 print(f'Model Name: {model_name}')

@@ -86,19 +86,24 @@ class CreditSimulation():
             else:
                 X_TRAIN_INITIAL_SIZE = 32
             Y_TRAIN_GAP = 4
-        elif self.y_gap == 0:
+        elif self.y_gap == 1:
             if self.presetting_experiment:
                 X_TRAIN_INITIAL_SIZE = 12
             else:
                 X_TRAIN_INITIAL_SIZE = 36
-            Y_TRAIN_GAP = 0
+            Y_TRAIN_GAP = 1
         else:
             raise ValueError("Invalid y_gap value. It must be 0 or 4.")
 
         self.X_train_end_date = self.X_train_start_date + pd.DateOffset(months=X_TRAIN_INITIAL_SIZE-1)
 
         print(f"X_TRAIN_INITIAL_SIZE: {X_TRAIN_INITIAL_SIZE}, Y_TRAIN_GAP: {Y_TRAIN_GAP}")
-        self.test_gap = 1 # One means that the test will ocurr right after the last date used to train
+        # Test gap zero means that we are testing exactly on the current date 
+        # It is important to note this only makes sense because Y_TRAIN_GAP = 1
+        # Consequently, the data to be used on the test simulates the new applicants of the current month,
+        # and we use data from until the last month to train our model and apply them to the new applicants to select who
+        # to approve and who to reject
+        self.test_gap = 0
         self.y_train_date = self.X_train_end_date + pd.DateOffset(months=Y_TRAIN_GAP)
 
         # String auxiliars to print running state
