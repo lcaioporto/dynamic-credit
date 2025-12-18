@@ -109,6 +109,19 @@ class CreditScoringPipeline():
             )
         self.data['title'] = self.data['title'].str.strip().str.lower()
 
+        # Remove censored observations
+        issue_d_censoring_date = self.data['issue_d'].max() # 2018-12-01
+        print(f"The last issued loan was registered on: {issue_d_censoring_date}")
+        last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
+        print(f"The last date captured by the database is (considering max of last_pymnt_d): {last_pymnt_censoring_date}") # 2019-03
+
+        # Only keep the data that is not completely censured - they had at least four observable months
+        temp = self.data[self.data['last_pymnt_d'] < issue_d_censoring_date].copy() # Being conservative and cutting by the last issue date
+        removed_due_censoring_count = len(self.data) - len(temp)
+        print(f"Removed {removed_due_censoring_count} samples due censoring.")
+        print(f"Comparing lengths:\nOriginal: {len(self.data)}\nNew: {len(temp)}")
+        self.data = temp # Updating the original data
+
     def parsing_data(self):
         '''
         Based on predefined criterias, this function parses the data into numeric, binary,
