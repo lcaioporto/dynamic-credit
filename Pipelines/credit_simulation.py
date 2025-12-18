@@ -61,17 +61,6 @@ class CreditSimulation():
         self.surv_y1: np.ndarray = np.array([])
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
-        # Map defaulters and non-defaulters in a list of tuples (V, N) where V is the total profit
-        # of the time t, and N is the total amount of people considered in the calculus of this profit
-        self.betas_dict_for_profit_maximization: dict[int, list] = {
-                                    0: [],
-                                    1: []
-                                }
-        # It follows the same idea of the self.betas_dict_for_profit_maximization, but to calculate profitability
-        self.betas_dict_for_profitability_maximization: dict[int, list] = {
-                                    0: [],
-                                    1: []
-                                }
         self.output_dir_root = f'out/{self.model.name}/t{threshold_definition}'
 
     def set_time_params(self) -> None:
@@ -289,21 +278,11 @@ class CreditSimulation():
                     train_cumulative_profitability_dict, show=False
                 )
             elif self.threshold_definition == 2:
-                # Firstly, let's add the data of this current month to the betas_dict.
                 defaulters_total_profit = sum(train_def_profit_dict.values())
-                number_of_defaulters_considered_to_calculate_profit = sum(self.model.y_train_true_ended_loans)
                 non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
-                number_of_non_defaulters_considered_to_calculate_profit = len(self.model.y_train_true_ended_loans) - number_of_defaulters_considered_to_calculate_profit
-
-                new_non_defaulters_tuple = (non_defaulters_total_profit, number_of_non_defaulters_considered_to_calculate_profit)
-                new_defaulters_tuple = (defaulters_total_profit, number_of_defaulters_considered_to_calculate_profit)
-                self.betas_dict_for_profit_maximization[0].append(new_non_defaulters_tuple)
-                self.betas_dict_for_profit_maximization[1].append(new_defaulters_tuple)
-
-                # Use the data to define the threshold
                 threshold = Utils.betas_for_profit_maximization(
                     self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                    self.betas_dict_for_profit_maximization, show=False
+                    defaulters_total_profit, non_defaulters_total_profit, show=False
                 )
             elif self.threshold_definition == 3:
                 threshold = Utils.find_fpr_fnr_equal_threshold(
@@ -311,19 +290,13 @@ class CreditSimulation():
                 )
             elif self.threshold_definition == 4:
                 defaulters_total_profit = sum(train_def_profit_dict.values())
-                loan_amnt_of_defaulters_considered_to_calculate_profit = sum(train_def_loan_amnt_dict.values())
+                defaulters_total_loan_amnt = sum(train_def_loan_amnt_dict.values())
                 non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
-                loan_amnt_of_non_defaulters_considered_to_calculate_profit = sum(train_non_def_loan_amnt_dict.values())
-
-                new_non_defaulters_tuple = (non_defaulters_total_profit, loan_amnt_of_non_defaulters_considered_to_calculate_profit)
-                new_defaulters_tuple = (defaulters_total_profit, loan_amnt_of_defaulters_considered_to_calculate_profit)
-                self.betas_dict_for_profitability_maximization[0].append(new_non_defaulters_tuple)
-                self.betas_dict_for_profitability_maximization[1].append(new_defaulters_tuple)
-
-                # Use the data to define the threshold
+                non_defaulters_total_loan_amnt = sum(train_non_def_loan_amnt_dict.values())
                 threshold = Utils.betas_for_profitability_maximization(
                     self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                    self.betas_dict_for_profitability_maximization, show=True
+                    defaulters_total_profit, defaulters_total_loan_amnt, non_defaulters_total_profit,
+                    non_defaulters_total_loan_amnt, show=False
                 )
             else:
                 raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")

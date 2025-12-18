@@ -399,7 +399,8 @@ class Utils():
 
     def betas_for_profit_maximization(
         y_train_scores: np.ndarray, y_train_true: np.ndarray,
-        betas_dict: dict, show: bool = False
+        defaulters_total_profit: float, non_defaulters_total_profit: float,
+        show: bool = False
     ) -> float:
         neg_samples_scores = y_train_scores[y_train_true == 0]
         pos_samples_scores = y_train_scores[y_train_true == 1]
@@ -411,15 +412,10 @@ class Utils():
         params_y1 = beta.fit(pos_samples_scores_bounded, floc=0, fscale=1)
         print("Betas fit finished.")
 
-        def_profits_sum = sum(p for p, _ in betas_dict[1])
-        non_def_profits_sum = sum(p for p, _ in betas_dict[0])
-        number_of_def = sum(n for _, n in betas_dict[1])
-        number_of_non_def = sum(n for _, n in betas_dict[0])
-        print(f"Defaulter profits sum: {def_profits_sum}\nNon defaulters profit sum: {non_def_profits_sum}\nNumber of defaulters: {number_of_def}\nNumber of non-defaulters: {number_of_non_def}")
+        print(f"Defaulters total profit: {defaulters_total_profit}\nNon defaulters total profit: {non_defaulters_total_profit}")
 
-        # Then, lets adjust the new constant using the training data
         c_good = 1
-        c_bad = abs(def_profits_sum/non_def_profits_sum)
+        c_bad = abs(defaulters_total_profit/non_defaulters_total_profit)
 
         if show:
             plt.figure(figsize=(6, 4))
@@ -454,7 +450,9 @@ class Utils():
 
     def betas_for_profitability_maximization(
         y_train_scores: np.ndarray, y_train_true: np.ndarray,
-        betas_dict: dict, show: bool = False
+        defaulters_total_profit: float, defaulters_total_loan_amnt: float,
+        non_defaulters_total_profit: float, non_defaulters_total_loan_amnt: float, 
+        show: bool = False
     ) -> float:
         neg_samples_scores = y_train_scores[y_train_true == 0]
         pos_samples_scores = y_train_scores[y_train_true == 1]
@@ -466,15 +464,10 @@ class Utils():
         params_y1 = beta.fit(pos_samples_scores_bounded, floc=0, fscale=1)
         print("Betas fit finished.")
 
-        def_profits_sum = sum(p for p, _ in betas_dict[1])
-        non_def_profits_sum = sum(p for p, _ in betas_dict[0])
-        def_loan_amnt_sum = sum(la for _, la in betas_dict[1])
-        non_def_loan_amnt_sum = sum(la for _, la in betas_dict[0])
-        print(f"Defaulter profits sum: {def_profits_sum}\nNon defaulters profit sum: {non_def_profits_sum}\nTotal loan amount of defaulters: {def_loan_amnt_sum}\nTotal loan amount of non-defaulters: {non_def_loan_amnt_sum}")
+        print(f"Defaulters total profit: {defaulters_total_profit}\nNon defaulters total profit: {non_defaulters_total_profit}\nDefaulters total loan amount: {defaulters_total_loan_amnt}\nNon defaulters total loan amount: {non_defaulters_total_loan_amnt}")
 
-        # Then, lets adjust the new constant using the training data
         c_good = 1
-        c_bad = abs((def_profits_sum/def_loan_amnt_sum)/(non_def_profits_sum/non_def_loan_amnt_sum))
+        c_bad = abs((defaulters_total_profit/defaulters_total_loan_amnt)/(non_defaulters_total_profit/non_defaulters_total_loan_amnt))
 
         if show:
             plt.figure(figsize=(10, 6))
