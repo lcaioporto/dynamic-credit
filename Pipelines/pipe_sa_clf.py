@@ -6,11 +6,7 @@ from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
-# from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis
-# from sksurv.ensemble import RandomSurvivalForest
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
-# from sksurv.linear_model import IPCRidge
-# from sksurv.ensemble import GradientBoostingSurvivalAnalysis
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 import time
@@ -21,21 +17,11 @@ import numpy as np
 # Their hyper-parameters are defined according the result given by the tuning
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 MODELS = [
-    # ("CoxPH_gradient", CoxPHSurvivalAnalysis(alpha=100), 0),
-    # ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=1.623776739188721, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
-    # ("LR_to_define_time_params", LogisticRegression(n_jobs=-1, max_iter=1000, random_state=42), 1),
-    # ("IPCRidge", IPCRidge(alpha=100, tol=0.0001, random_state=42), 0),
-    ("CPH", CPHLifelinesWrapper(penalizer=1.4677992676220695, l1_ratio=0.6), 0),
-    # ("CPH_AUSC", CPHLifelinesWrapper(penalizer=1.4677992676220695, l1_ratio=0.6), 0),
-    # ("CPH", CoxPHSurvivalAnalysis(alpha=10, tol=0.01), 0),
-    # ("Cox's PH_to_define_time_params", CoxPHSurvivalAnalysis(alpha=100), 0),
-    # ("Cox's net PH", CoxnetSurvivalAnalysis(fit_baseline_model=True, tol=0.0001, l1_ratio=1, alphas=None), 0),
-    # ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.2, n_estimators=3100, learning_rate=0.0049, max_depth=5, gamma=0.3, colsample_bytree=0.9, random_state=42, n_jobs=-1, device='cuda'), 1),
-    # ("RSF_punctual", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
-    # ("RSF_AUSC", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
-    # ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0),
-    # ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=100, mtry=10, min_node_size=10, max_depth=3, n_jobs=-1), 0)
-    # ("RSF_grad_diff", RandomSurvivalForest(max_depth=4, min_samples_split=10, min_samples_leaf=90, n_estimators=200, bootstrap=True, random_state=42, n_jobs=-1), 0),
+    ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=1.623776739188721, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
+    ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
+    ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device='cuda'), 1),
+    ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0),
+    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0)
     ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
