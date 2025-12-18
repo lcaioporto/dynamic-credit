@@ -174,15 +174,16 @@ class ClfModel():
 
         self.sample_weights = sample_weights
 
-        if (self.sample_weights < 0).any():
+        # Verify unexpected behavior
+        if (self.sample_weights <= 0).any():
             # Custom sample_weights logic
             print("y_date:", y_date)
-            print("Samples with sample_weight < 0:")
-            mask = self.sample_weights < 0
+            print("Samples with sample_weight <= 0:")
+            mask = self.sample_weights <= 0
             print("classification:\n", y_train.loc[mask, 'classification'])
             print("issue_d:\n", issue_d[mask])
             print("last_pymnt:\n", last_pymnt[mask])
-            raise ValueError("sample_weights contains negative values.")
+            raise ValueError("sample_weights contains negative values or zero.")
 
         self.y_train = np.ravel(y_train[['classification']])
 

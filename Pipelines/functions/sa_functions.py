@@ -159,12 +159,12 @@ class SAModel():
         Set the data to train the SA model. It also defines the sample weights used in the fit based on 
         how censured each observation is.
         '''
-        # Set cov_data
+        # Set X_train
         X_train = self.data [
             (self.data['issue_d'] >= X_start_date) & (self.data['issue_d'] <= X_end_date)
         ].copy()
 
-        # Extract infos from the cov_data
+        # Extract infos from the X_train
         self.train_ids = X_train['id'].to_numpy()
         self.train_ir = X_train['int_rate'].to_numpy()
 
@@ -241,24 +241,18 @@ class SAModel():
         mask3_pos = mask3 & (y_train['profit'] >= 0)
         sample_weights[mask3_pos] = 0.8
 
-        self.sample_weights = sample_weights.to_numpy(dtype='float64')
-        # Replace zeros in sample_weights with a very small positive value
-        self.sample_weights = np.clip(self.sample_weights, 1e-6, None)
+        self.sample_weights = sample_weights
 
         # Verify unexpected behavior
-        if (self.sample_weights < 0).any():
-            raise ValueError("sample_weights contains negative values.")
-
-        # Verify unexpected behavior
-        if (self.sample_weights == 0).any():
+        if (self.sample_weights <= 0).any():
+            # Custom sample_weights logic
             print("y_date:", y_date)
-            print("Samples with sample_weight = 0:")
-            mask = self.sample_weights == 0
-            print("classification:\n", y_train.loc[mask, 'status'])
+            print("Samples with sample_weight <= 0:")
+            mask = self.sample_weights <= 0
+            print("classification:\n", y_train.loc[mask, 'classification'])
             print("issue_d:\n", issue_d[mask])
             print("last_pymnt:\n", last_pymnt[mask])
-            raise ValueError("sample_weights contains zero.")
-
+            raise ValueError("sample_weights contains negative values or zero.")
         # Update the last payment date column to the true time in which the loan was lastly observed
         # If the status is set to zero, or the sample is censured (last observation occured at the current month) or it is a good payer (last observation occurred on the original value)
         # Otherwise, we know a default event ocurred and the last_pymnt_d indicates the moment in which the borrower stopped paying, although more payments were expected
@@ -348,23 +342,23 @@ class SAModel():
 
         # Training data
         model = self.pipeline.named_steps['model']
-        train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
+        X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
+        train_pred_surv = model.predict_survival_function(X_train_transformed)
         if isinstance(model, CPHLifelinesWrapper):
-            survival_probs = train_pred_surv.iloc[self.output_month].to_numpy()
+            train_probs = 1 - train_pred_surv.iloc[self.output_month].to_numpy()
         else:
-            survival_probs = train_pred_surv[:, self.output_month]
-        train_probs = 1 - survival_probs
+            train_probs = 1 - train_pred_surv[:, self.output_month]
         self.y_train_scores = Utils.quantile_normalization(train_probs)
         self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
         # Testing data
-        test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
+        X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
+        test_pred_surv = model.predict_survival_function(X_test_transformed)
 
         if isinstance(model, CPHLifelinesWrapper):
-            survival_probs = test_pred_surv.iloc[self.output_month].to_numpy()
+            test_probs = 1 - test_pred_surv.iloc[self.output_month].to_numpy()
         else:
-            survival_probs = test_pred_surv[:, self.output_month]
-        test_probs = 1 - survival_probs
+            test_probs = 1 - test_pred_surv[:, self.output_month]
         self.y_test_scores = Utils.quantile_normalization(test_probs)
 
     def apply_ausc_output(self) -> None:
@@ -377,13 +371,17 @@ class SAModel():
         model = self.pipeline.named_steps['model']
         times = model.event_times_
 
-        train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
+        # Training data
+        X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
+        train_pred_surv = model.predict_survival_function(X_train_transformed)
         train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
         self.y_train_scores = Utils.quantile_normalization(train_probs)
         self.y_train_scores = 1 - self.y_train_scores
         self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
-        test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
+        # Testing data
+        X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
+        test_pred_surv = model.predict_survival_function(X_test_transformed)
         test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
         self.y_test_scores = Utils.quantile_normalization(test_probs)
         self.y_test_scores = 1 - self.y_test_scores
