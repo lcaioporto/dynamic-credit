@@ -198,7 +198,7 @@ class CreditSimulation():
             self.utils.print_dates(self.X_train_start_date, self.X_train_end_date, self.y_train_date, test_date, self.start_year)
 
             # Define train/test data
-            self.model.set_train_data(self.X_train_start_date, self.X_train_end_date, self.y_train_date)
+            self.model.set_train_data(self.X_train_start_date, self.X_train_end_date, self.y_train_date, is_term60=self.is_term60)
             # Set test data
             self.model.set_test_data(test_date)
 

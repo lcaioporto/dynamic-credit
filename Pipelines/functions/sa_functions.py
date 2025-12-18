@@ -153,7 +153,7 @@ class SAModel():
 
     def set_train_data(
             self, X_start_date: pd.Timestamp, X_end_date: pd.Timestamp,
-            y_date: pd.Timestamp, hyperparameters_tuning: bool = False
+            y_date: pd.Timestamp, is_term60: bool, hyperparameters_tuning: bool = False
             ) -> None:
         '''
         Set the data to train the SA model. It also defines the sample weights used in the fit based on 
@@ -206,19 +206,26 @@ class SAModel():
         last_pymnt = pd.to_datetime(y_train['last_pymnt_d'])
 
         cutoff = y_date - pd.DateOffset(months=4)
+
+        # Contract length
+        if is_term60:
+            original_contract_length = 60.0
+        else:
+            original_contract_length = 36.0
+
         # Percentage of how much of the loan we have already observed in relation to the original contract length
         # Uses the difference in months between y_date and issue_d
         months_since_issue = (
             (y_date.year - issue_d.dt.year) * 12 +
             (y_date.month - issue_d.dt.month)
-        ) / 36.0
+        ) / original_contract_length
 
         # Percentage of how long the loan indeed lasted in relation to the original contract length
         # Uses the difference in months between last_pymnt and issue_d
         months_since_last = (
             (last_pymnt.dt.year - issue_d.dt.year) * 12 +
             (last_pymnt.dt.month - issue_d.dt.month)
-        ) / 36.0
+        ) / original_contract_length
 
         # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
