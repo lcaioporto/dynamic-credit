@@ -61,7 +61,7 @@ class CreditSimulation():
         self.surv_y1: np.ndarray = np.array([])
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
-        self.output_dir_root = f'out/{self.model.name}/t{threshold_definition}'
+        self.output_dir_root = f'Pipelines/out/{self.model.name}/t{threshold_definition}'
 
     def set_time_params(self) -> None:
         '''
