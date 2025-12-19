@@ -36,7 +36,7 @@ if PRESETTING_EXPERIMENT:
     FINAL_DATE = pd.to_datetime('2014-05-01')
 else:
     START_DATE = pd.to_datetime('2012-08-01')
-    FINAL_DATE = pd.to_datetime('2018-12-01')
+    FINAL_DATE = pd.to_datetime('2018-11-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
@@ -107,6 +107,8 @@ class CreditScoringPipeline():
         print(f"Removed {removed_due_censoring_count} samples due censoring.")
         print(f"Comparing lengths:\nOriginal: {len(self.data)}\nNew: {len(temp)}")
         self.data = temp # Updating the original data
+        print("Number of samples per month:")
+        print(self.data[self.data['issue_d'] >= pd.to_datetime('2012-08-01')]['issue_d'].value_counts().sort_values(ascending=False))
 
     def parsing_data(self):
         '''
