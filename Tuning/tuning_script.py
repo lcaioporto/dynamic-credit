@@ -133,8 +133,7 @@ def show_final_result(dfs, file_path):
 
 print("Importing data...")
 # Read data
-# input_file_path = '../data/LCData_accptd-processed.parquet'
-input_file_path = '../LCData_accptd-processed.parquet' # Remote run
+input_file_path = '../data/LCData_accptd-processed.parquet'
 data = pd.read_parquet(input_file_path)
 if SAMPLE: data = data.sample(frac=0.1, random_state=42)
 print("Data successfully imported!")
@@ -202,7 +201,7 @@ data = data.sort_values(by=['group', 'id'])
 
 # Define cross-validation strategy based on the OOT flag
 if OOT:
-    cv_strategy = GroupTimeSeriesSplit(n_splits=5, gap=2, max_train_size=8, test_size=1) # Time-dependent cross-validation
+    cv_strategy = GroupTimeSeriesSplit(n_splits=5, gap=1, test_size=1) # Time-dependent cross-validation
 else:
     cv_strategy = KFold(n_splits=5, shuffle=True, random_state=42) # Random cross-validation
 
