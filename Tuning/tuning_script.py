@@ -213,6 +213,11 @@ upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool))
 to_drop = [column for column in upper.columns if any(upper[column] > 0.9)]
 print(f"High correlation features to consider dropping: {to_drop}")
 
+# Define train and test dates
+X_train_start_date = pd.to_datetime('2012-08-01')
+X_train_end_date = pd.to_datetime('2014-04-01')
+y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date - in pratice, ignored because only the true labels are used (making OOT and OOS comparision fairer)
+test_date = y_train_date
 
 for CLF in TYPES:
     if CLF:
@@ -221,17 +226,11 @@ for CLF in TYPES:
         # - LogisticRegression
         # - XGBoost
 
-        # Dates - tune in the period 2012-08 to 2015-08
-        clf_X_train_start_date = pd.to_datetime('2012-08-01')
-        clf_X_train_end_date = pd.to_datetime('2014-05-01')
-        clf_Y_train_date = clf_X_train_end_date
-        clf_test_date = clf_Y_train_date + pd.DateOffset(months=2)
-
         clf_model_instance = ClfModel(
                 name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS
             )
-        clf_model_instance.set_train_data(clf_X_train_start_date, clf_X_train_end_date, clf_Y_train_date)
-        clf_model_instance.set_test_data(clf_test_date)
+        clf_model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
+        clf_model_instance.set_test_data(test_date)
         clf_X_train, clf_y_train = clf_model_instance.X_train, clf_model_instance.y_train_true
         clf_X_test, clf_y_test = clf_model_instance.X_test, clf_model_instance.y_test
 
@@ -429,19 +428,13 @@ for CLF in TYPES:
         # - Cox's PH
         # - Random Survival Forest
         print("Running tuning for the SA models...")
-        # Set train and test data
-
-        # Dates - tune in the period 2012-08 to 2015-08
-        sa_start_train_date = pd.to_datetime('2012-08-01')
-        sa_end_train_date = pd.to_datetime('2014-05-01')
-        sa_y_train_date = sa_end_train_date
-        sa_test_date = sa_end_train_date + pd.DateOffset(months=2)
-
         sa_model_instance = SAModel(
                 name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS
             )
-        sa_model_instance.set_train_data(sa_start_train_date, sa_end_train_date, sa_y_train_date, hyperparameters_tuning=True)
-        sa_model_instance.set_test_data(sa_test_date)
+
+        # Set train and test data
+        sa_model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
+        sa_model_instance.set_test_data(test_date)
         train_cov_data, train_survival_data = sa_model_instance.X_train, sa_model_instance.y_train_true
         test_cov_data, test_survival_data = sa_model_instance.X_test, sa_model_instance.y_test
 
