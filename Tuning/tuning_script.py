@@ -39,7 +39,7 @@ OOT = args.oot.lower() == 'true'
 print(f"Script starting with OOT set to: {OOT}")
 TYPES = [1, 0] # 1 refers to tuning classifiers and 0 to tuning SA models
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
-N_JOBS = -1 # Parallellism to the models
+N_JOBS = -1 # Parallellism
 N_ITER = 100
 
 # Without features: grade, sub_grade and installment
@@ -103,29 +103,6 @@ def preprocessor_pipeline(num_feats, ohe_cat_feats, te_cat_feats, bin_feats):
         ]
     )
     return preprocessor
-
-def show_dataframe(df, file_path):
-    with open(file_path, 'w') as file:
-        file.write(df.to_string(index=False))
-
-def show_best_params(best_params, file_path):
-    with open(file_path, 'w') as file:
-        file.write("__________________________________________________\n")
-        for model, params in best_params.items():
-            file.write(f"Model: {model}\n")
-            file.write(f"Best parameters: \n")
-            for param, value in params.items():
-                file.write(f"{param}: {value}\n")
-            file.write("__________________________________________________\n")
-
-def show_final_result(dfs, file_path):
-    out_df = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
-    for df in dfs:
-        for i, r in df.iterrows():
-            if 'tuned' in r['Model']:
-                new_row = pd.Series({'Model': r['Model'], 'CV Score': f"{r['CV Score']:.5f}", 'Test Score': f"{r['Test Score']:.5f}"})
-                out_df = pd.concat([out_df, new_row.to_frame().T], ignore_index=True)
-    show_dataframe(out_df, file_path)
 
 print("Importing data...")
 # Read data
