@@ -7,17 +7,13 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
-from sklearn.metrics import roc_auc_score, make_scorer
+from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import cross_val_score, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, TargetEncoder, OneHotEncoder
 from sklearn.model_selection import KFold
 import scipy.stats as stats
 from sklearn.feature_selection import VarianceThreshold
-# from sksurv.linear_model import CoxPHSurvivalAnalysis, CoxnetSurvivalAnalysis, IPCRidge
-# from sksurv.svm import FastSurvivalSVM, FastKernelSurvivalSVM
-# from sksurv.ensemble import RandomSurvivalForest
-# from skranger.ensemble import RangerForestSurvival
 import sys
 sys.path.append('.')
 from Pipelines.functions.clf_functions import ClfModel
@@ -281,7 +277,6 @@ for CLF in TYPES:
             "classifier__min_child_weight": randint(1, 10)
         }
         # Scorer
-        # clf_roc_auc_scorer = make_scorer(roc_auc_score, needs_proba=True)
         clf_roc_auc_scorer = 'roc_auc'
 
         unique, counts = np.unique(clf_y_train, return_counts=True)
@@ -292,7 +287,7 @@ for CLF in TYPES:
         print("_______________________________________________")
         if OOT:
             for train_idx, test_idx in cv_strategy.split(clf_X_train, clf_y_train, groups=clf_groups_train):
-                # Extract train and test labels using NumPy indexing
+                # Extract train and test labels
                 train_labels = clf_y_train[train_idx]
                 test_labels = clf_y_train[test_idx]
 
@@ -315,11 +310,7 @@ for CLF in TYPES:
 
 
         clf_combinations = [
-            # LR
-            # ("LR_default", preprocessor, LogisticRegression(n_jobs=N_JOBS, max_iter=1200), []),
             ("LR_tuned", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), [lr_params]),
-            # XGBoost
-            # ("XGBoost_default", preprocessor, XGBClassifier(n_jobs=N_JOBS, random_state=42), []),
             ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=1, random_state=42), [xgb_params]),
         ]
 
@@ -482,28 +473,6 @@ for CLF in TYPES:
             'sa__l1_ratio': list(np.linspace(0.1, 0.9, 10))
         }
 
-        # IPCRidge
-        ipcr_params = {
-            'sa__alpha': np.power(10.0, np.arange(-6, 6)),  # Regularization parameter
-            'sa__tol': np.power(10.0, np.arange(-4, 0)),  # Tolerance for optimization convergence
-        }
-
-        # Cox's net PH
-        coxnet_parameters = {
-            'sa__alphas': [[0, 0.25, 0.5, 0.75, 1], None],  # Regularization parameter. 0 is Ridge (L2), 1 is Lasso (L1).
-            'sa__l1_ratio': [0.1, 0.25, 0.5, 0.75, 1],  # The mix of L1 and L2 penalties. 0 is pure L2, 1 is pure L1.
-            'sa__tol': [1e-3, 1e-4, 1e-5],  # Tolerance for stopping criteria.
-        }
-
-        # Random Survival Forest
-        # rsf_params = {
-        #     'sa__n_estimators': [100, 200, 300],
-        #     'sa__min_samples_split': [2, 5, 10],
-        #     'sa__min_samples_leaf': np.arange(0, 100, 10),
-        #     'sa__max_depth': np.arange(1, 5),
-        #     'sa__bootstrap': [True, False]
-        # }
-
         # Grid for Ranger Forest Survival
         n_features = train_cov_data.shape[1]
         rsf_params = {
@@ -515,47 +484,14 @@ for CLF in TYPES:
             "sa__split_rule": ["logrank", "extratrees"]
         }
 
-        # Fast Kernel Survival SVM
-        fkssvm_params = {
-            'sa__alpha': np.power(10.0, np.arange(-6, 6)),
-            'sa__gamma': np.power(10.0, np.arange(-6, 6)),
-            'sa__tol': np.power(10.0, np.arange(-4, 0)),
-        }
-
-        # Fast Survival SVM
-        fssvm_params = {
-            'sa__alpha': np.power(10.0, np.arange(-6, 6)),
-            'sa__tol': np.power(10.0, np.arange(-4, 0)),
-        }
-
         # Scorers
         punctual_custom_scorer = SAModel.punctual_custom_scorer
         ausc_custom_scorer = SAModel.ausc_custom_scorer
         svm_roc_auc_scorer = SAModel.svm_custom_scorer
 
         sa_combinations = [
-            # Important OBS.: Let the SVM's in the final of the list
-            # Cox's net PH
-            # ("cox_net_default", preprocessor,  CoxnetSurvivalAnalysis(fit_baseline_model=True), [], cox_roc_auc_scorer),
-            # ("cox_net_tuned", preprocessor, CoxnetSurvivalAnalysis(fit_baseline_model=True), [coxnet_parameters], cox_roc_auc_scorer),
-            # Cox's PH
-            # ("cox_default", preprocessor, CoxPHSurvivalAnalysis(alpha=100), [], cox_roc_auc_scorer),
-            # ("cox_tuned", preprocessor, CoxPHSurvivalAnalysis(), [cox_params], punctual_custom_scorer),
-            # CPH Lifelines
-            # ("cox_default", preprocessor, CPHLifelinesWrapper(alpha=100), [], cox_roc_auc_scorer),
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
             ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
-            # Random Survival Forest
-            # ("rsf_default", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [], rsf_roc_auc_scorer),
-            # ("rsf_tuned", preprocessor, RandomSurvivalForest(n_jobs=N_JOBS, random_state=42), [rsf_params], punctual_custom_scorer),
-            # Fast Kernel Survival
-            # ("fkssvm_default", preprocessor, FastKernelSurvivalSVM(max_iter=100), [], svm_roc_auc_scorer),
-            # ("fkssvm_tuned", preprocessor, FastKernelSurvivalSVM(max_iter=100), [fkssvm_params], svm_roc_auc_scorer),
-            # # Fast Survival SVM
-            # ("fssvm_default", preprocessor, FastSurvivalSVM(max_iter=100), [], svm_roc_auc_scorer),
-            # ("fssvm_tuned", preprocessor, FastSurvivalSVM(max_iter=100), [fssvm_params], svm_roc_auc_scorer),
-            # ("IPCRidge_default", preprocessor, IPCRidge(random_state=42), [], svm_roc_auc_scorer),
-            # ("IPCRidge_tuned", preprocessor, IPCRidge(random_state=42), [ipcr_params], svm_roc_auc_scorer)
         ]
 
         # Run random search
@@ -564,7 +500,6 @@ for CLF in TYPES:
         sa_res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
         best_params = {}
         all_detailed_results = []
-        added = 0
 
         for title, preprocess, model, params, scorer in sa_combinations:
             # Define the classifier pipeline
@@ -574,11 +509,6 @@ for CLF in TYPES:
                     ("sa", model),
                 ]
             )
-            # Add one to the month if svm
-            if (('svm' in title or 'IPCRidge' in title) and not added):
-                train_survival_data['diff_months'] += 1
-                test_survival_data['diff_months'] += 1
-                added = 1
             if params != []:
                 # Define the dictionary of parameters
                 params_dict = {}
