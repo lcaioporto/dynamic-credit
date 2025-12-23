@@ -39,7 +39,9 @@ python Preprocess/prep.py
 ## The hyper-parameters tuning
 
 ### Description
-This step utilizes a predefined time window of the data (from `2012-08-01` to `2014-05-01`) to run a Randomized Search in a grid of hyper-parameters and select the best combination for each model based on the ROC AUC. Two different cross-validation methods can be utilized on the search. The first one, namely out-of-time approach, carefully considers the time to split train and test folds, avoiding data leakage and simulating a realistic scenario. To ensure this was properly implemented, we manually modified the `split` method of the `TimeSeriesSplit` class, as you can see on the file `Tuning/time_cv.py`. On the other hand, the second one, namely out-of-sample, uses random shuffle to split the folds, possibly not respecting the temporal order of the facts. A specific method must be selected when running the tuning, and this is done by defining the `--oot` flag.
+This step utilizes a predefined time window of the data (from `2012-08-01` to `2014-05-01`) to run a Randomized Search in a grid of hyper-parameters and select the best combination for each model based on the ROC AUC. 
+
+Two different cross-validation methods can be utilized on the search. The first one, namely out-of-time approach, carefully considers the time to split train and test folds, avoiding data leakage and simulating a realistic scenario. To ensure this was properly implemented, we manually modified the `split` method of the `TimeSeriesSplit` class, as you can see in the file `Tuning/time_cv.py`. On the other hand, the second one, namely out-of-sample, uses random shuffle to split the folds, possibly not respecting the temporal order of the facts. A specific method must be selected when running the tuning, and this is done by defining the `--oot` flag.
 
 ### How to run
 
