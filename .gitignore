@@ -1,8 +1,9 @@
 __pycache__/
-out/
+*out*
 notes.md
 .vscode/
 *.ipynb
 test*
 *params*
-results/
+*result*
+*graphic*
