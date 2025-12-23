@@ -61,7 +61,12 @@ class CreditSimulation():
         self.surv_y1: np.ndarray = np.array([])
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
-        self.output_dir_root = f'Pipelines/out/{self.model.name}/t{threshold_definition}'
+        if self.od_experiment:
+            self.output_dir_root = f'PostProcess/od_experiment_out/{self.model.name}'
+        else:
+            self.output_dir_root = f'PostProcess/final_run_out/{self.model.name}/t{threshold_definition}'
+        # Ensure the directories exist
+        os.makedirs(f"{self.output_dir_root}", exist_ok=True)
 
     def set_time_params(self) -> None:
         '''
@@ -175,7 +180,6 @@ class CreditSimulation():
         '''
         Simulate a full memory sliding-window approach. The given model is constantly trained and tested every iteration.
         '''
-        os.makedirs(f"{self.output_dir_root}", exist_ok=True)
         self.set_time_params()
         count: int = 0
         print(f"FINAL DATE: {self.final_date.date()}")
