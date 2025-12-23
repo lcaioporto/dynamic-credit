@@ -12,17 +12,44 @@ from xgboost import XGBClassifier
 import time
 from credit_simulation import CreditSimulation
 import numpy as np
+import argparse
 
-# List all models to be tested
-# Their hyper-parameters are defined according the result given by the tuning
+parser = argparse.ArgumentParser()
+
+# Including the od (output definition) flag - if set, restricts the experiment time window and focus only on performance evaluation with ROC AUC
+# This is used to run the experiment to select the best approach to the RSF output definition 
+parser.add_argument(
+    '--od',
+    dest='od_experiment',
+    action='store_true',
+    help='If present, run the output-definition (point vs AUC) experiment.'
+)
+args = parser.parse_args()
+if args.od_experiment:
+    print("Running output-definition experiment")
+    OD_EXPERIMENT: bool = True
+    # run_od_experiment()
+else:
+    print("Running final experiment")
+    OD_EXPERIMENT: bool = False
+
+# On the OD Experiment only the two RSF approaches are tested
+# All hyper-parameters were defined according the results given by the tuning script
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
-MODELS = [
-    ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=4.281332398719395, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
-    ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
-    ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device='cuda'), 1),
+if OD_EXPERIMENT:
+    MODELS = [
     ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0),
     ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0)
     ]
+else:
+    MODELS = [
+        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=4.281332398719395, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
+        ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device='cuda'), 1),
+        # Select the best approach with the OD Experiment
+        ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0),
+        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0)
+        ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
@@ -30,8 +57,7 @@ N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE
 SAMPLE: bool = False                      # If set to True, only part of the whole data will be used - useful to make fast tests
 TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
-PRESETTING_EXPERIMENT: bool = False       # If set to True, restricts the time window used to the simulation - used to define the RSF output technique (either AUSC or punctual)
-if PRESETTING_EXPERIMENT:
+if OD_EXPERIMENT:
     START_DATE = pd.to_datetime('2012-08-01')
     FINAL_DATE = pd.to_datetime('2014-05-01')
 else:
@@ -97,15 +123,14 @@ class CreditScoringPipeline():
 
         # Remove censored observations
         issue_d_censoring_date = self.data['issue_d'].max() # 2018-12-01
-        print(f"The last issued loan was registered on: {issue_d_censoring_date}")
+        print(f"The last issued loan was registered on: {issue_d_censoring_date.date()}")
         last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
-        print(f"The last date captured by the database is (considering max of last_pymnt_d): {last_pymnt_censoring_date}") # 2019-03
+        print(f"The last date captured by the database is (considering max of last_pymnt_d): {last_pymnt_censoring_date.date()}") # 2019-03
 
         # Only keep the data that is not completely censured - they had at least four observable months
         temp = self.data[self.data['last_pymnt_d'] < issue_d_censoring_date].copy() # Being conservative and cutting by the last issue date
         removed_due_censoring_count = len(self.data) - len(temp)
         print(f"Removed {removed_due_censoring_count} samples due censoring.")
-        print(f"Comparing lengths:\nOriginal: {len(self.data)}\nNew: {len(temp)}")
         self.data = temp # Updating the original data
         print("Number of samples per month:")
         print(self.data[self.data['issue_d'] >= pd.to_datetime('2012-08-01')]['issue_d'].value_counts().sort_values(ascending=False))
@@ -148,7 +173,7 @@ class CreditScoringPipeline():
         #   2 - Betas method to maximize profit
         #   3 - FPR=FNP method
         #   4 - Betas method to maximize profitability
-        if PRESETTING_EXPERIMENT:
+        if OD_EXPERIMENT:
             thresholds_to_test = [0]
         else:
             thresholds_to_test = [0, 1, 2, 3, 4] 
@@ -179,7 +204,7 @@ class CreditScoringPipeline():
                 else:
                     model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
                 
-                if not PRESETTING_EXPERIMENT:
+                if not OD_EXPERIMENT:
                     print(f"THRESHOLD DEFINITION: {threshold_definition}.")
                 else:
                     print(f"PRELIMINARY EXPERIMENT")
@@ -187,7 +212,7 @@ class CreditScoringPipeline():
                 credit_simulation_instance = CreditSimulation(
                     model=model_instance, sa=(not clf), plot_surv_curve=self.plot_survival_curve, threshold_definition=threshold_definition,
                     start_date=START_DATE, final_date=FINAL_DATE, y_gap=Y_GAP, is_sample=self.sample, is_term60=TERM60,
-                    defaulter_harm_factor=DEFAULTER_HARM_FACTOR, presetting_experiment=PRESETTING_EXPERIMENT
+                    defaulter_harm_factor=DEFAULTER_HARM_FACTOR, od_experiment=OD_EXPERIMENT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
