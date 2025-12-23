@@ -192,6 +192,14 @@ X_train_end_date = pd.to_datetime('2014-04-01')
 y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date - in pratice, ignored because only the true labels are used (making OOT and OOS comparision fairer)
 test_date = y_train_date
 
+# Define the output directory
+if OOT:
+    output_dir_root = "Tuning/tuning_out/OOT"
+else:
+    output_dir_root = "Tuning/tuning_out/OOS"
+# Ensure the directories exist
+os.makedirs(f"{output_dir_root}", exist_ok=True)
+
 for CLF in TYPES:
     if CLF:
         print("Running tuning for classifiers...")
@@ -371,8 +379,7 @@ for CLF in TYPES:
         # Print the results
         print(f'Clf res:\n{clf_res}\n')
         print(f'Best params: {best_params}')
-        os.makedirs("temporary_out/", exist_ok=True)
-        with open(f'temporary_out/clf_best_params_{OOT}.txt', 'w') as f:
+        with open(f'{output_dir_root}/clf_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(clf_res.to_string())
@@ -384,8 +391,7 @@ for CLF in TYPES:
         remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
         final_detailed_df = final_detailed_df[cols + remaining_cols]
 
-        # Save to CSV
-        with open(f'temporary_out/clf_detailed_results_{OOT}.txt', 'w') as f:
+        with open(f'{output_dir_root}/clf_detailed_results_{OOT}.txt', 'w') as f:
             f.write(final_detailed_df.to_string())
 
         print("Classifiers tuning finished!")
@@ -542,8 +548,7 @@ for CLF in TYPES:
 
         print(f"SA res:\n{sa_res}\n")
         print(f"Best params: {best_params}")
-        os.makedirs("temporary_out/", exist_ok=True)
-        with open(f'temporary_out/sa_best_params_{OOT}.txt', 'w') as f:
+        with open(f'{output_dir_root}/sa_best_params_{OOT}.txt', 'w') as f:
             f.write(str(best_params))
             f.write("\n\n")
             f.write(sa_res.to_string())
@@ -555,7 +560,7 @@ for CLF in TYPES:
         remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
         final_detailed_df = final_detailed_df[cols + remaining_cols]
 
-        with open(f'temporary_out/sa_detailed_results_{OOT}.txt', 'w') as f:
+        with open(f'{output_dir_root}/sa_detailed_results_{OOT}.txt', 'w') as f:
             f.write(final_detailed_df.to_string())
 
         print("SA tuning finished!")
