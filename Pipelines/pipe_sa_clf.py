@@ -28,7 +28,6 @@ args = parser.parse_args()
 if args.od_experiment:
     print("Running output-definition experiment")
     OD_EXPERIMENT: bool = True
-    # run_od_experiment()
 else:
     print("Running final experiment")
     OD_EXPERIMENT: bool = False
