@@ -53,7 +53,7 @@ The `oot` flag stands for out-of-time and must be set. If set to `True`, the cro
 
 The results will be presented in four `.txt` archives, two for each type of model (classifiers and survival analysis) - one describing the results and another the detailed performances in each fold. Additional information will be printed out in the terminal to provide insights over the data and the steps being processed. The files will be saved under `Tuning/tuning_out/OOT/` or `Tuning/tuning_out/OOS/` depending on the selected cross-validation strategy.
 
-## Temporal sliding-window pipeline and the PostProcess
+## Temporal sliding-window pipeline and the results postprocessing
 
 ### Description
 This pipeline simulates a temporal sliding window that continuously trains and tests models based on the full-memory time window strategy proposed by Sousa et al. (2016). In each iteration, the model take decisions to either accept or reject new applicants based on historical data. To define the acceptance threshold, five different strategies were proposed and tested: Profit Maximization, Profitability Maximization, FPR and FNR Method, Betas Profit Method and Betas Profitability Method.
