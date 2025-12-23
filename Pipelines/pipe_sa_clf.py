@@ -37,8 +37,8 @@ else:
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 if OD_EXPERIMENT:
     MODELS = [
-    ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0),
-    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0)
+    ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0),
+    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
     ]
 else:
     MODELS = [
@@ -46,8 +46,8 @@ else:
         ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
         ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device='cuda'), 1),
         # Select the best approach with the OD Experiment
-        ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0),
-        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, n_jobs=-1), 0)
+        ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0),
+        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
         ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
