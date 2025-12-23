@@ -12,10 +12,10 @@ class CreditSimulation():
     def __init__(
             self, model: SAModel | ClfModel, sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
             plot_surv_curve: bool = False, final_date: pd.Timestamp = pd.to_datetime('2018-11-01'), threshold_definition: int = 0,
-            presetting_experiment: bool = False
+            od_experiment: bool = False
         ) -> None:
         # Standard data
-        self.presetting_experiment = presetting_experiment
+        self.od_experiment = od_experiment
         self.is_sample = is_sample
         self.is_term60 = is_term60
         self.defaulter_harm_factor = defaulter_harm_factor
@@ -70,13 +70,13 @@ class CreditSimulation():
         self.X_train_start_date = self.start_date
 
         if self.y_gap == 4:
-            if self.presetting_experiment:
+            if self.od_experiment:
                 X_TRAIN_INITIAL_SIZE = 8
             else:
                 X_TRAIN_INITIAL_SIZE = 32
             Y_TRAIN_GAP = 4
         elif self.y_gap == 1:
-            if self.presetting_experiment:
+            if self.od_experiment:
                 X_TRAIN_INITIAL_SIZE = 12
             else:
                 X_TRAIN_INITIAL_SIZE = 36
@@ -178,10 +178,7 @@ class CreditSimulation():
         os.makedirs(f"{self.output_dir_root}", exist_ok=True)
         self.set_time_params()
         count: int = 0
-        print(f"X_TRAIN_START_DATE: {self.X_train_start_date}")
-        print(f"X_TRAIN_END_DATE: {self.X_train_end_date}")
-        print(f"Y TRAIN DATE (end train date): {self.y_train_date}")
-        print(f"FINAL DATE: {self.final_date}")
+        print(f"FINAL DATE: {self.final_date.date()}")
 
         # Calculate the total number of iterations to inform the user the simulation execution progress
         n_months_total = (self.final_date.to_period("M") - self.y_train_date.to_period("M")).n
@@ -211,10 +208,10 @@ class CreditSimulation():
                     if event:
                         n_defaulters_to_train += 1
                 print(f'Number of defaulters in train to fit: {n_defaulters_to_train}')
-                print(f'Ratio of defaulters in train to fit: {(n_defaulters_to_train/len(self.model.y_train)):.3f}')
+                print(f'Ratio of defaulters in train to fit: {(n_defaulters_to_train/len(self.model.y_train)):.4f}')
             else:
                 print(f'Number of defaulters in train to fit: {sum(self.model.y_train)}')
-                print(f'Ratio of defaulters in train to fit: {np.mean(self.model.y_train)}')
+                print(f'Ratio of defaulters in train to fit: {np.mean(self.model.y_train):.4f}')
 
             self.model.pipeline.fit(self.model.X_train, self.model.y_train, model__sample_weight=self.model.sample_weights)
             print("Fitting finished!")
@@ -230,10 +227,10 @@ class CreditSimulation():
 
             self.AUC_list.append(roc_auc_score(self.model.y_test_true, self.model.y_test_scores))
 
-            # If we are working in a presetting experiment, it is not necessary to consider any threshold-related topic
+            # If we are working on the output definition experiment, it is not necessary to consider any threshold-related topic
             # It means that we do not need to calculate the threshold and neither apply the credit policy
             # In this case, we simply fit the model, obtain the credit scores and then jump to the next iteration
-            if self.presetting_experiment:
+            if self.od_experiment:
                 count += 1
                 print(f'Progress: {count}/{N_ITERATIONS}')
                 print(f'ROC AUC: {self.AUC_list[-1]}')
@@ -265,8 +262,8 @@ class CreditSimulation():
                 self.model.train_loan_amnt
             )
 
-            print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans)}')
-            print(f'Test ROC AUC: {self.AUC_list[-1]}')
+            print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans):.4f}')
+            print(f'Test ROC AUC: {self.AUC_list[-1]:.4f}')
 
             if self.threshold_definition == 0:
                 threshold = Utils.use_profit_maximization_to_define_thresh(
@@ -301,9 +298,9 @@ class CreditSimulation():
             else:
                 raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")
 
-            print(f'Selected threshold: {threshold}')
-            print(f'Ratio of samples below the threshold in train {np.mean(self.model.y_train_scores_ended_loans < threshold)}')
-            print(f'Ratio of samples below the threshold in test {np.mean(self.model.y_test_scores < threshold)}')
+            print(f'Selected threshold: {threshold:.4f}')
+            print(f'Ratio of samples below the threshold in train {np.mean(self.model.y_train_scores_ended_loans < threshold):.4f}')
+            print(f'Ratio of samples below the threshold in test {np.mean(self.model.y_test_scores < threshold):.4f}')
 
             # Append the threshold
             self.thresholds.append(threshold)
@@ -345,7 +342,7 @@ class CreditSimulation():
             count += 1
             print(f'Progress: {count}/{N_ITERATIONS}')
 
-        if self.presetting_experiment:
+        if self.od_experiment:
             print(f'\nROC AUC list:\n{self.AUC_list}\n')
             with open(f"{self.output_dir_root}/{self.model.name}_ROC_AUC_values.json", 'w') as f:
                 json.dump(

@@ -412,7 +412,7 @@ class Utils():
         params_y1 = beta.fit(pos_samples_scores_bounded, floc=0, fscale=1)
         print("Betas fit finished.")
 
-        print(f"Defaulters total profit: {defaulters_total_profit}\nNon defaulters total profit: {non_defaulters_total_profit}")
+        print(f"Defaulters total profit: {defaulters_total_profit:.2f}\nNon defaulters total profit: {non_defaulters_total_profit:.2f}")
 
         c_good = 1
         c_bad = abs(defaulters_total_profit/non_defaulters_total_profit)
@@ -436,7 +436,7 @@ class Utils():
             plt.grid()
             plt.show()
 
-        print(f'Betas params:\nc_good: {c_good}\nc_bad: {c_bad}')
+        print(f'Betas params:\nc_good: {c_good}\nc_bad: {c_bad:.4f}')
         def neg_profit(threshold):
             p0 = beta(*params_y0)
             p1 = beta(*params_y1)
@@ -464,7 +464,7 @@ class Utils():
         params_y1 = beta.fit(pos_samples_scores_bounded, floc=0, fscale=1)
         print("Betas fit finished.")
 
-        print(f"Defaulters total profit: {defaulters_total_profit}\nNon defaulters total profit: {non_defaulters_total_profit}\nDefaulters total loan amount: {defaulters_total_loan_amnt}\nNon defaulters total loan amount: {non_defaulters_total_loan_amnt}")
+        print(f"Defaulters total profit: {defaulters_total_profit:.2f}\nNon defaulters total profit: {non_defaulters_total_profit:.2f}\nDefaulters total loan amount: {defaulters_total_loan_amnt:.2f}\nNon defaulters total loan amount: {non_defaulters_total_loan_amnt:.2f}")
 
         c_good = 1
         c_bad = abs((defaulters_total_profit/defaulters_total_loan_amnt)/(non_defaulters_total_profit/non_defaulters_total_loan_amnt))
@@ -487,7 +487,7 @@ class Utils():
             plt.title('Beta Distributions')
             plt.show()
 
-        print(f'Betas params:\nc_good: {c_good}\nc_bad: {c_bad}')
+        print(f'Betas params:\nc_good: {c_good}\nc_bad: {c_bad:.4f}')
         def neg_profit(threshold):
             p0 = beta(*params_y0)
             p1 = beta(*params_y1)
@@ -544,7 +544,7 @@ class Utils():
         Print information for the user to visualize the classifier model iteration.
         '''
         print("_________________________________________________________________________")
-        print(f'X_train: {X_train_start_date} to {X_train_end_date}\nY_train: {Y_train_date}\nTest_date: {test_date}')
+        print(f'X_train: {X_train_start_date.date()} to {X_train_end_date.date()}\nY_train: {Y_train_date.date()}\nTest_date: {test_date.date()}')
         print("_________________________________________________________________________")
         self.x_labels.append(
                 f'X: {X_train_start_date.month + 12 * (X_train_start_date.year % start_year - 1)}-'
