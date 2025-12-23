@@ -1,6 +1,6 @@
 # Temporal Dynamics for Credit Risk Assessment
 
-This repository contains the source code for a research project that explores the temporal dynamics in credit utilizing machine learning and survival analysis models. The project uses the Lending Club data to execute the experiments and is divided mainly in three parts: data preprocessing, hyper-parameters tuning and the final simulation.
+This repository contains the source code for a research project that explores the temporal dynamics in credit utilizing machine learning and survival analysis models. The project uses the Lending Club data to execute the experiments and is divided mainly in four parts: data preprocessing, hyper-parameters tuning, the final simulation and results postprocessing.
 
 In practice, the models are trained to predict scores to quantify how risky it would be to lend money to them. Five different stratigies to define an acceptance threshold were utilized and tested.
 
@@ -49,23 +49,38 @@ python Tuning/tuning_script.py --oot true
 ```
 The `oot` flag stands for out-of-time and must be set. If set to `True`, the cross-validation strategy utilized in the tuning will consider the time (the `issue_d` feature) when defining the folders. If set to `False`, the cross-validation strategy will be set to `KFold` and the data will be randomly shuffled before splitting.
 
-The results will be presented in four `.txt` archives, two for each type of model (classifiers and survival analysis) - one describing the results and another the detailed performances in each fold. Additional information will be printed in the terminal to provide insights over the data and the steps being processed.
+The results will be presented in four `.txt` archives, two for each type of model (classifiers and survival analysis) - one describing the results and another the detailed performances in each fold. Additional information will be printed out in the terminal to provide insights over the data and the steps being processed. The files will be saved under `Tuning/tuning_out/OOT/` or `Tuning/tuning_out/OOS/` depending on the selected cross-validation strategy.
 
-## Temporal sliding-window pipeline
+## Temporal sliding-window pipeline and the PostProcess
 
 ### Description
 This pipeline simulates a temporal sliding window that continuously trains and tests models based on the full-memory time window strategy proposed by Sousa et al. (2016). In each iteration, the model take decisions to either accept or reject new applicants based on historical data. To define the acceptance threshold, five different strategies were proposed and tested: Profit Maximization, Profitability Maximization, FPR and FNR Method, Betas Profit Method and Betas Profitability Method.
 
 As default, the pipeline will execute for each model defined in `MODELS` (in `Pipelines/pipe_sa_clf.py`) and for each threshold definition strategy. The time window comprised by the final experiment is `2012-08-01` to `2018-12-01`.
 
-Based on this pipeline, we also defined a presetting experiment to select the best approach to define the output of the Random Survival Forest model. The approaches tested are the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve. To run this experiment, just select the models to be tested (`RSF_punctual` and `RSF_AUSC`) and set the `PRESETTING_EXPERIMENT` flag to `True`. This flag is important to execute this experiment within the validation window (from `2012-08-01` to `2014-05-01`), and approach this output definition as another hyper-parameter tuning.
+Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested are the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve.
+
+The pipeline itself just returns the raw results and save them under the `PostProcess/` directory. Within this directory there are scripts that can process this data to finally produce the final graphics.
 
 ### How to run
 
-Following our methodology, you must firstly run the tuning script with the flag `--oot true` and then adapt the hyper-parameters on the script `Pipelines/pipe_sa_clf.py` according to the results. Then, to execute the main pipeline carefully set the global variables in `Pipelines/pipe_sa_clf.py` and run from the root of the project:
+Following our methodology, you must firstly run the tuning script with the flag `--oot true` and then adapt the hyper-parameters on the script `Pipelines/pipe_sa_clf.py` according to the results (this was already done, but you can verify it manually in your machine).
+
+Then, to execute the output definition experiment run the script with the `--od` flag:
+```
+python Pipelines/pipe_sa_clf.py --od
+```
+This will return a JSON file for each RSF approach tested (punctual and AUSC) and save them under the `PostProcess/` directory. To easily visualize the results in a graphic, you can use the `PostProcess/plot_od_experiment.py` script:
+```
+python PostProcess/plot_od_experiment.py
+```
+The final graphic will be saved as `Postprocess/od_experiment_graphics/od_experiment.png`. As a result, you will see the AUSC strategy performing constantly better. That's why we will utilize this approach to run the final pipeline.
+
+Finally, to run the final experiment for all models just execute from the root of the project:
 ```
 python Pipelines/pipe_sa_clf.py
 ```
+Again, the results will be saved under the `PostProcess/` directory.
 
 ## Main references
 
