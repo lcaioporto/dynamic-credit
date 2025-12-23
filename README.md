@@ -62,7 +62,7 @@ As default, the pipeline will execute for each model defined in `MODELS` (in `Pi
 
 Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested are the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve.
 
-The pipeline itself just returns the raw results and save them under the `PostProcess/` directory. Within this directory there are scripts that can process this data to finally produce the final graphics.
+The pipeline itself just returns the raw results and save them under the `Postprocess/` directory. Within this directory there are scripts that can process this data to finally produce the final graphics.
 
 ### How to run
 
@@ -72,9 +72,9 @@ Then, to execute the output definition experiment run the script with the `--od`
 ```
 python Pipelines/pipe_sa_clf.py --od
 ```
-This will return a JSON file for each RSF approach tested (punctual and AUSC) and save them under the `PostProcess/` directory. To easily visualize the results in a graphic, you can use the `PostProcess/plot_od_experiment.py` script:
+This will return a JSON file for each RSF approach tested (punctual and AUSC) and save them under the `Postprocess/` directory. To easily visualize the results in a graphic, you can use the `Postprocess/plot_od_experiment.py` script:
 ```
-python PostProcess/plot_od_experiment.py
+python Postprocess/plot_od_experiment.py
 ```
 The final graphic will be saved as `Postprocess/od_experiment_graphics/od_experiment.png`. As a result, you will see the AUSC strategy performing constantly better. That's why we will utilize this approach to run the final pipeline.
 
@@ -82,7 +82,7 @@ Finally, to run the final experiment for all models just execute from the root o
 ```
 python Pipelines/pipe_sa_clf.py
 ```
-Again, the results will be saved under the `PostProcess/` directory.
+Again, the results will be saved under the `Postprocess/` directory.
 
 ## Main references
 
