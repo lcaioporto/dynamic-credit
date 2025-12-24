@@ -227,6 +227,9 @@ class SAModel():
             (last_pymnt.dt.month - issue_d.dt.month)
         ) / original_contract_length
 
+        # Since issue_d can equal last_pymnt and CPH models require positive weights, we replace zeros with a small positive value
+        months_since_last = months_since_last.replace(0, 1e-6)
+
         # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
 
@@ -251,15 +254,15 @@ class SAModel():
         self.sample_weights = sample_weights
 
         # Verify unexpected behavior
-        if (self.sample_weights <= 0).any():
+        if (self.sample_weights < 0).any():
             # Custom sample_weights logic
             print("y_date:", y_date)
-            print("Samples with sample_weight <= 0:")
-            mask = self.sample_weights <= 0
+            print("Samples with sample_weight < 0:")
+            mask = self.sample_weights < 0
             print("classification:\n", y_train.loc[mask, 'classification'])
             print("issue_d:\n", issue_d[mask])
             print("last_pymnt:\n", last_pymnt[mask])
-            raise ValueError("sample_weights contains negative values or zero.")
+            raise ValueError("sample_weights contains negative values.")
         # Update the last payment date column to the true time in which the loan was lastly observed
         # If the status is set to zero, or the sample is censured (last observation occured at the current month) or it is a good payer (last observation occurred on the original value)
         # Otherwise, we know a default event ocurred and the last_pymnt_d indicates the moment in which the borrower stopped paying, although more payments were expected

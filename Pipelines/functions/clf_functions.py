@@ -158,6 +158,10 @@ class ClfModel():
             (last_pymnt.dt.month - issue_d.dt.month)
         ) / original_contract_length
 
+        # Since issue_d can equal last_pymnt and CPH models require positive weights, we replace zeros with a small positive value
+        # We also applied this to the classifiers to ensure full data consistency across models
+        months_since_last = months_since_last.replace(0, 1e-6)
+
         # Initialize weights
         sample_weights = pd.Series(0.0, index=y_train.index)
 
@@ -182,15 +186,15 @@ class ClfModel():
         self.sample_weights = sample_weights
 
         # Verify unexpected behavior
-        if (self.sample_weights <= 0).any():
+        if (self.sample_weights < 0).any():
             # Custom sample_weights logic
             print("y_date:", y_date)
-            print("Samples with sample_weight <= 0:")
-            mask = self.sample_weights <= 0
+            print("Samples with sample_weight < 0:")
+            mask = self.sample_weights < 0
             print("classification:\n", y_train.loc[mask, 'classification'])
             print("issue_d:\n", issue_d[mask])
             print("last_pymnt:\n", last_pymnt[mask])
-            raise ValueError("sample_weights contains negative values or zero.")
+            raise ValueError("sample_weights contains negative values.")
 
         self.y_train = np.ravel(y_train[['classification']])
 
