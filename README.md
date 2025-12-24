@@ -60,7 +60,7 @@ This pipeline simulates a temporal sliding window that continuously trains and t
 
 As default, the pipeline will execute for each model defined in `MODELS` (in `Pipelines/pipe_sa_clf.py`) and for each threshold definition strategy. The time window comprised by the final experiment is `2012-08-01` to `2018-12-01`.
 
-Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested are the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve.
+Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested were the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve.
 
 The pipeline itself just returns the raw results and save them under the `Postprocess/` directory. Within this directory there are scripts that can process this data to finally produce the final graphics.
 
