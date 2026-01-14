@@ -62,9 +62,9 @@ class CreditSimulation():
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
         if self.od_experiment:
-            self.output_dir_root = f'PostProcess/od_experiment_out/{self.model.name}'
+            self.output_dir_root = f'Postprocess/od_experiment_out/{self.model.name}'
         else:
-            self.output_dir_root = f'PostProcess/final_run_out/{self.model.name}/t{threshold_definition}'
+            self.output_dir_root = f'Postprocess/final_run_out/{self.model.name}/t{threshold_definition}'
         # Ensure the directories exist
         os.makedirs(f"{self.output_dir_root}", exist_ok=True)
 
@@ -266,6 +266,7 @@ class CreditSimulation():
                 self.model.train_loan_amnt
             )
 
+            print(f'Number of observations in train true ended loans: {len(self.model.y_train_true_ended_loans)}')
             print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans):.4f}')
             print(f'Test ROC AUC: {self.AUC_list[-1]:.4f}')
 

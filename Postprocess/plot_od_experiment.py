@@ -1,14 +1,14 @@
 '''
-This script reads the content of two JSON files (PostProcess/od_experiment_out/RSF_AUSC/RSF_AUSC_ROC_AUC_values.json and PostProcess/od_experiment_out/RSF_punctual/RSF_punctual_ROC_AUC_values.json),
+This script reads the content of two JSON files (Postprocess/od_experiment_out/RSF_AUSC/RSF_AUSC_ROC_AUC_values.json and Postprocess/od_experiment_out/RSF_punctual/RSF_punctual_ROC_AUC_values.json),
 which represent the results of the output definition experiment for the RSF model, and plots a graphic to facilitate the visualization of the performance comparison.
-The final graphic will be saved as PostProcess/od_experiment_graphics/od_experiment.png.
+The final graphic will be saved as Postprocess/od_experiment_graphics/od_experiment.png.
 '''
 
 import json
 import matplotlib.pyplot as plt
 import os
 
-os.makedirs("PostProcess/od_experiment_graphics/", exist_ok=True)
+os.makedirs("Postprocess/od_experiment_graphics/", exist_ok=True)
 
 def load_auc_values(file_path):
     """Loads the ROC_AUC_values list from a given JSON file."""
@@ -21,8 +21,8 @@ def load_auc_values(file_path):
         return []
 
 # Define the file paths
-path_ausc = "PostProcess/od_experiment_out/RSF_AUSC/RSF_AUSC_ROC_AUC_values.json"
-path_punctual = "PostProcess/od_experiment_out/RSF_punctual/RSF_punctual_ROC_AUC_values.json"
+path_ausc = "Postprocess/od_experiment_out/RSF_AUSC/RSF_AUSC_ROC_AUC_values.json"
+path_punctual = "Postprocess/od_experiment_out/RSF_punctual/RSF_punctual_ROC_AUC_values.json"
 
 # Load the data
 auc_ausc = load_auc_values(path_ausc)
@@ -46,4 +46,4 @@ plt.grid(True, alpha=0.3)
 
 # Show the plot and save it
 plt.tight_layout()
-plt.savefig("PostProcess/od_experiment_graphics/od_experiment.png", dpi=300)
+plt.savefig("Postprocess/od_experiment_graphics/od_experiment.png", dpi=300)
