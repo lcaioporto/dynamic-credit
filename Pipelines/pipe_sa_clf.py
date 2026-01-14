@@ -59,7 +59,7 @@ if OD_EXPERIMENT:
     FINAL_DATE = pd.to_datetime('2014-05-01')
 else:
     START_DATE = pd.to_datetime('2012-08-01')
-    FINAL_DATE = pd.to_datetime('2018-11-01')
+    FINAL_DATE = pd.to_datetime('2016-03-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
@@ -123,14 +123,6 @@ class CreditScoringPipeline():
         print(f"The last issued loan was registered on: {issue_d_censoring_date.date()}")
         last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
         print(f"The last date captured by the database is (considering max of last_pymnt_d): {last_pymnt_censoring_date.date()}") # 2019-03
-
-        # Only keep the data that is not completely censured - they had at least four observable months
-        temp = self.data[self.data['last_pymnt_d'] < issue_d_censoring_date].copy() # Being conservative and cutting by the last issue date
-        removed_due_censoring_count = len(self.data) - len(temp)
-        print(f"Removed {removed_due_censoring_count} samples due censoring.")
-        self.data = temp # Updating the original data
-        print("Number of samples per month:")
-        print(self.data[self.data['issue_d'] >= pd.to_datetime('2012-08-01')]['issue_d'].value_counts().sort_values(ascending=False))
 
     def parsing_data(self):
         '''
@@ -217,7 +209,6 @@ class CreditScoringPipeline():
                 # Finish iteration
                 print(f'{model} with threshold {threshold_definition} finished.')
                 print('='*50)
-
 
 if __name__ == "__main__":
     # Initialize the time counter
