@@ -118,7 +118,6 @@ class CreditScoringPipeline():
             )
         self.data['title'] = self.data['title'].str.strip().str.lower()
 
-        # Remove censored observations
         issue_d_censoring_date = self.data['issue_d'].max() # 2018-12-01
         print(f"The last issued loan was registered on: {issue_d_censoring_date.date()}")
         last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
