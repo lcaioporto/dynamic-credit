@@ -56,11 +56,11 @@ The results will be presented in four `.txt` archives, two for each type of mode
 ## Temporal sliding-window pipeline and the results postprocessing
 
 ### Description
-This pipeline simulates a temporal sliding window that continuously trains and tests models based on the full-memory time window strategy proposed by Sousa et al. (2016). In each iteration, the model take decisions to either accept or reject new applicants based on historical data. To define the acceptance threshold, five different strategies were proposed and tested: Profit Maximization, Profitability Maximization, FPR and FNR Method, Betas Profit Method and Betas Profitability Method.
+This pipeline simulates a temporal sliding-window that continuously trains and tests models based on the full-memory time window strategy proposed by Sousa et al. (2016). In each iteration, the model take decisions to either accept or reject new applicants based on historical data. To define the acceptance threshold, five different strategies were proposed and tested: Profit Maximization, Profitability Maximization, FPR and FNR Method, Betas Profit Method and Betas Profitability Method.
 
-As default, the pipeline will execute for each model defined in `MODELS` (in `Pipelines/pipe_sa_clf.py`) and for each threshold definition strategy. The time window comprised by the final experiment is `2012-08-01` to `2018-12-01`.
+As default, the pipeline will execute for each model defined in `MODELS` (in `Pipelines/pipe_sa_clf.py`) and for each threshold definition strategy. The time window comprised by the final experiment is `2012-08-01` to `2016-03-01`. It is important to highlight that the validation period (`2012-08-01` to `2014-05-01`) is only utilized as part of training, and it is not utilized to evaluate models' performance. This is defined by the `X_TRAIN_INITIAL_SIZE` varible, which forces the first test to be on `2014-06-01`. As the sliding-window moves monthly, in total the experiment comprises 22 iterations.
 
-Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested were the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve.
+Based on this pipeline, we also defined the **Output Definition (OD) Experiment** to select the best approach to define the output of the Random Survival Forest model. The approaches tested were the punctual outcome, where the score is given by the probability in the ninth month of the survival curve, and the AUSC, in which the score is given by the area under the survival curve. This experiment is run within the same validation period of the tuning (`2012-08-01` to `2014-05-01`).
 
 The pipeline itself just returns the raw results and save them under the `Postprocess/` directory. Within this directory there are scripts that can process this data to finally produce the final graphics.
 
@@ -83,6 +83,12 @@ Finally, to run the final experiment for all models just execute from the root o
 python Pipelines/pipe_sa_clf.py
 ```
 Again, the results will be saved under the `Postprocess/` directory.
+
+To visually analyze the final results, you can run the script `Postprocess/plot_final_run.py`:
+```
+python Postprocess/plot_final_run.py
+```
+The generated graphics will be saved under `Postprocess/final_run_graphics/`.
 
 ## Main references
 
