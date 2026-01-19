@@ -30,7 +30,7 @@ class GroupTimeSeriesSplit(TimeSeriesSplit):
             train_end = test_start - self.gap
             if self.max_train_size and self.max_train_size < train_end:
                 yield (
-                    indices[group_start[train_end - self.max_train_size - 1] : group_end[train_end] + 1],
+                    indices[group_start[train_end - self.max_train_size - 1] : group_end[train_end - 1] + 1],
                     indices[group_start[test_start] : group_end[test_start + test_size - 1] + 1],
                 )
             else:
