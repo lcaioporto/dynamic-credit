@@ -22,6 +22,7 @@ from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 from scipy.stats import uniform, randint, loguniform
+from Pipelines.functions.utils import Utils
 
 # Global variables
 import argparse
@@ -67,42 +68,6 @@ TRAIN_TEST_COLUMNS = [
     ]
 
 TRAIN_TEST_COLUMNS.append("group")
-
-def preprocessor_pipeline(num_feats, ohe_cat_feats, te_cat_feats, bin_feats):
-    """This pipeline represents an minimal pipeline that requires no
-    tunning. It will return a ColumnTransformer containing pipelines
-    for numerical, categorical and binary features, where the binary
-    features is just a passthrough.
-    """
-    numeric_transformer = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler()),
-        ]
-    )
-
-    ohe_transformer = Pipeline(
-        steps=[
-            ("ohe", OneHotEncoder(drop='first', handle_unknown="ignore")),
-            ("var_thresh", VarianceThreshold(threshold=1e-4))
-        ]
-    )
-
-    te_transformer = Pipeline(
-        steps = [
-            ("te", TargetEncoder(random_state=42))
-        ]
-    )
-
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("num", numeric_transformer, num_feats),
-            ("ohe_cat", ohe_transformer, ohe_cat_feats),
-            ("te_cat", te_transformer, te_cat_feats),
-            ("bin", "passthrough", bin_feats),
-        ]
-    )
-    return preprocessor
 
 print("Importing data...")
 # Read data
@@ -232,7 +197,7 @@ for CLF in TYPES:
         print(f"N SAMPLES IN TRAIN: {len(clf_y_test)}.\nQUANTITY OF POSITIVE LABELS: {n_pos}.\nPERCENTAGE: {n_pos/len(clf_y_test):.2f}")
 
         # Define the preprocessor
-        preprocessor = preprocessor_pipeline(numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
+        preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
         preprocessor
 
         # Define the parameters dictionaries
@@ -439,7 +404,7 @@ for CLF in TYPES:
         # Define the preprocessor - Ignore target encoding
         # Important observation: in the case, there's no missing values in the features previously 
         # selected for target encoding
-        preprocessor = preprocessor_pipeline(numeric_features, ohe_cat_feats, [], binary_features)
+        preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, [], binary_features)
 
         # Define the parameters dictionaries
         # Pipelines parameters
