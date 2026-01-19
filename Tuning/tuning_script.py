@@ -23,6 +23,7 @@ from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 from scipy.stats import uniform, randint, loguniform
 from Pipelines.functions.utils import Utils
+import subprocess
 
 # Global variables
 import argparse
@@ -265,10 +266,21 @@ for CLF in TYPES:
                     print(f"Class {label}: {count}")
                 print("____________________________________________")
 
+        # Verify possible GPU disponibility
+        try:
+            subprocess.check_output('nvidia-smi')
+            gpu_available = True
+            print(">> GPU detected. XGBoost will run on CUDA.")
+        except Exception:
+            gpu_available = False
+            print(">> No GPU detected. XGBoost will run on CPU.")
+
+        # Define the device
+        xgb_device = 'cuda' if gpu_available else 'cpu'
 
         clf_combinations = [
             ("LR_tuned", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), [lr_params]),
-            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=1, random_state=42), [xgb_params]),
+            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=1, random_state=42, device=xgb_device), [xgb_params]),
         ]
 
         # Run random search to tune hyperparameters
@@ -291,6 +303,13 @@ for CLF in TYPES:
                 params_dict = {}
                 for p in params:
                     params_dict.update(p)
+                
+                # Properly define the number of jobs for the Randomized Search according to the GPU disponibility
+                if title == "XGBoost_tuned" and gpu_available:
+                    cv_n_jobs = 1
+                    print(f"Enforcing n_jobs=1 for {title} to ensure safe GPU usage.")
+                else:
+                    cv_n_jobs = N_JOBS
                 # Tune hyper-parameters in params_dict dictionary
                 # using random search and times series split for cross validation
                 rs = RandomizedSearchCV(
@@ -299,7 +318,7 @@ for CLF in TYPES:
                     n_iter=N_ITER,
                     scoring=clf_roc_auc_scorer,
                     cv=cv_strategy,
-                    n_jobs=N_JOBS,
+                    n_jobs=cv_n_jobs,
                     random_state=0,
                 )
                 # Fit the random search
