@@ -95,6 +95,11 @@ data = data.drop(columns = ["term60"])
 
 data['title'] = data['title'].str.strip().str.lower()
 
+# Removing wrongly labeled data (presented negative profit but was considered a good payer)
+inconsistent_mask = (data['label'] == 0) & (data['profit'] < 0)
+print(f"Dropping {inconsistent_mask.sum()} rows with negative profit marked as good payers.")
+data = data.loc[~inconsistent_mask].reset_index(drop=True)
+
 # Classify features
 
 # Binary features

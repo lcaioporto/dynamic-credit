@@ -118,6 +118,11 @@ class CreditScoringPipeline():
             )
         self.data['title'] = self.data['title'].str.strip().str.lower()
 
+        # Removing wrongly labeled data (presented negative profit but was considered a good payer)
+        inconsistent_mask = (self.data['label'] == 0) & (self.data['profit'] < 0)
+        print(f"Dropping {inconsistent_mask.sum()} rows with negative profit marked as good payers.")
+        self.data = self.data.loc[~inconsistent_mask].reset_index(drop=True)
+
         issue_d_censoring_date = self.data['issue_d'].max() # 2018-12-01
         print(f"The last issued loan was registered on: {issue_d_censoring_date.date()}")
         last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
