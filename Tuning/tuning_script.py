@@ -141,7 +141,7 @@ data = data.sort_values(by=['group', 'id'])
 
 # Define cross-validation strategy based on the OOT flag
 if OOT:
-    cv_strategy = GroupTimeSeriesSplit(n_splits=5, gap=1, test_size=1) # Time-dependent cross-validation
+    cv_strategy = GroupTimeSeriesSplit(n_splits=5, test_size=1) # Time-dependent cross-validation
 else:
     cv_strategy = KFold(n_splits=5, shuffle=True, random_state=42) # Random cross-validation
 
