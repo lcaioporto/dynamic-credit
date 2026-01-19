@@ -93,6 +93,8 @@ data = data[data["term60"] == 0]
 # data = data.drop(columns = ["term60", 'fico_range_low', 'num_rev_tl_bal_gt_0', 'open_acc', 'tot_hi_cred_lim']) # Use this in case of removing high-correlated features
 data = data.drop(columns = ["term60"])
 
+data['title'] = data['title'].str.strip().str.lower()
+
 # Classify features
 
 # Binary features
