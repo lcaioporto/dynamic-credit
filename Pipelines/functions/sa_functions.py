@@ -86,7 +86,7 @@ class SAModel():
             probs = 1 - train_pred_surv.iloc[output_month].to_numpy()
         else:
             probs = 1 - train_pred_surv[:, output_month]
-        y_pred = Utils.quantile_normalization(probs)
+        y_pred = Utils.min_max_normalization(probs)
         # Get the true values
         y_true = np.where(y_true['status'], 1, 0)
         # Calculate the score using the output and y_true
@@ -104,8 +104,8 @@ class SAModel():
             - 0 indicates a non-defaulter.
         '''
         train_pred_surv = pipeline.predict_survival_function(X)
-        train_probs = [(1 - np.trapz(x=row.x, y=row.y)) for row in train_pred_surv]
-        y_scores = Utils.min_max_normalization(train_probs)
+        train_probs = np.array([np.trapz(x=row.x, y=row.y) for row in train_pred_surv])
+        y_scores = 1 - Utils.min_max_normalization(train_probs)
         y_true = np.where(y_true['status'], 1, 0)
         score = roc_auc_score(y_true, y_scores)
         return score
@@ -307,7 +307,7 @@ class SAModel():
             train_probs = 1 - train_pred_surv.iloc[self.output_month].to_numpy()
         else:
             train_probs = 1 - train_pred_surv[:, self.output_month]
-        self.y_train_scores = Utils.quantile_normalization(train_probs)
+        self.y_train_scores = Utils.min_max_normalization(train_probs)
         self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
         # Testing data
@@ -318,7 +318,7 @@ class SAModel():
             test_probs = 1 - test_pred_surv.iloc[self.output_month].to_numpy()
         else:
             test_probs = 1 - test_pred_surv[:, self.output_month]
-        self.y_test_scores = Utils.quantile_normalization(test_probs)
+        self.y_test_scores = Utils.min_max_normalization(test_probs)
 
     def apply_ausc_output(self) -> None:
         '''
@@ -328,19 +328,36 @@ class SAModel():
             - 0 indicates a non-defaulter.
         '''
         model = self.pipeline.named_steps['model']
-        times = model.event_times_
 
         # Training data
         X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
         train_pred_surv = model.predict_survival_function(X_train_transformed)
-        train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
-        self.y_train_scores = Utils.quantile_normalization(train_probs)
+        if isinstance(model, CPHLifelinesWrapper):
+            train_probs = np.trapz(
+                train_pred_surv.values, 
+                x=train_pred_surv.index, 
+                axis=0
+            )
+        else:
+            times = model.event_times_
+            train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
+        
+        self.y_train_scores = Utils.min_max_normalization(train_probs)
         self.y_train_scores = 1 - self.y_train_scores
         self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
         # Testing data
         X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
         test_pred_surv = model.predict_survival_function(X_test_transformed)
-        test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
-        self.y_test_scores = Utils.quantile_normalization(test_probs)
+        if isinstance(model, CPHLifelinesWrapper):
+            test_probs = np.trapz(
+                test_pred_surv.values, 
+                x=test_pred_surv.index, 
+                axis=0
+            )
+        else:
+            times = model.event_times_
+            test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
+        
+        self.y_test_scores = Utils.min_max_normalization(test_probs)
         self.y_test_scores = 1 - self.y_test_scores
