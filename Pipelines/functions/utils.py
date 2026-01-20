@@ -4,17 +4,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, TargetEncoder, OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-import pyloess
-from scipy.interpolate import make_interp_spline
-import pickle
-from collections import defaultdict
 from scipy.stats import beta
 from scipy.optimize import minimize_scalar
 import matplotlib.pyplot as plt
 import json
-from matplotlib.collections import EventCollection
 from sklearn.preprocessing import QuantileTransformer
-import matplotlib.ticker as ticker
 from sklearn.feature_selection import VarianceThreshold
 
 class Utils():
@@ -41,28 +35,6 @@ class Utils():
         qt = QuantileTransformer(output_distribution='uniform')
         normalized_scores = qt.fit_transform(lst.reshape(-1, 1)).flatten()
         return normalized_scores
-
-    @staticmethod
-    def format_number_to_str(value: float) -> str:
-        '''
-        Given a float value, return a string representation of it with two decimal places and comma as thousands separator.
-        '''
-        return '{:,.2f}'.format(value)
-
-    @staticmethod
-    def str_to_float(formatted_str: str) -> float:
-        '''
-        Given a string representation of a float number with comma as thousands separator, return the float number.
-        '''
-        return float(formatted_str.replace(',', ''))
-
-    @staticmethod
-    def show_dataframe(df: pd.DataFrame, file_path: str) -> None:
-        '''
-        Write the dataframe in the file path.
-        '''
-        with open(file_path, 'w') as file:
-            file.write(df.to_string(index=False))
 
     @staticmethod
     def set_preprocessor_pipeline(
@@ -104,129 +76,6 @@ class Utils():
         )
 
         return preprocessor
-
-    @staticmethod
-    def map_scores_in_true_labels_quantity(scores: list, labels: list, dict: dict) -> None:
-        '''
-        Map the scores in the true labels using a dictionary.
-        Each score is related to a tuple in which the first element is the number of defaulters
-        and the second element is the number of non-defaulters.
-        '''
-        for i in range(len(scores)):
-            si = round(scores[i], 2)
-            li = round(labels[i], 2)
-            try:
-                if li == 1:
-                    dict[si] = (dict[si][0] + 1, dict[si][1])
-                else:
-                    dict[si] = (dict[si][0], dict[si][1] + 1)
-            except:
-                if li == 1:
-                    dict[si] = (1, 0)
-                else:
-                    dict[si] = (0, 1)
-
-    @staticmethod
-    def map_scores_in_vals(scores: list, vals: list, dict: dict) -> None:
-        '''
-        Map the scores in the input vals list. The values are summed for each score.
-        '''
-        for i in range(len(scores)):
-            si = round(scores[i], 2)
-            val = round(vals[i], 2)
-            dict[si] = dict.get(si, 0) + val
-
-    @staticmethod
-    def map_scores_val_defaulter_non_defaulter(scores: list, labels: list, vals: list) -> None:
-        '''
-        Map the scores in the profit list. The values are summed for each score, so each one is maped
-        to its respective total profit. There are two dictionaries, one for defaulters and another for non-defaulters.
-        '''
-        d_profit_defaulter = {}
-        d_profit_non_defaulter = {}
-
-        for i in range(len(scores)):
-            si = round(scores[i], 2)
-            val = round(vals[i], 2)
-            li = labels[i]
-            if li == 1:
-                d_profit_defaulter[si] = d_profit_defaulter.get(si, 0) + val
-            else:
-                d_profit_non_defaulter[si] = d_profit_non_defaulter.get(si, 0) + val
-        
-        return (d_profit_defaulter, d_profit_non_defaulter)
-
-    @staticmethod
-    def map_scores_to_profitability(dict_profit: dict, dict_loan_amnt: dict) -> dict:
-        '''
-        Map the scores to the profitability.
-        '''
-        dict_profitability: dict = {}
-        for score in dict_profit.keys():
-            if dict_loan_amnt[score] == 0:
-                dict_profitability[score] = 0
-            else:
-                dict_profitability[score] = round((dict_profit[score])/(dict_loan_amnt[score]), 2)
-        return dict_profitability
-
-    @staticmethod
-    def normalize_dict(dict_to_normalize: dict, d_labels: dict) -> None:
-        '''
-        Normalize the values in the dictionary by the number of samples for each score. The d_dict
-        is the dictionary that maps the scores into the number of defaulters and non-defaulters.
-        '''
-        for score in dict_to_normalize.keys():
-            n_samples_per_score = d_labels[score][0] + d_labels[score][1]
-            dict_to_normalize[score] = dict_to_normalize[score]/(n_samples_per_score)
-
-    @staticmethod
-    def get_monthly_infos_dicts(
-            y_scores: np.ndarray, profit: pd.Series, loan_amnt: pd.Series
-            ) -> tuple[dict, dict, dict, dict, list, list]:
-        '''
-        Get the following dictionaries:
-            - monthly profitability dictionary (dict_profitability), which calculates the cumulative profitability for each score;
-            - count of samples for each score (count_si);
-            - monthly profit dictionary (monthly_profit), which calculates the total profit for each score;
-            - monthly loan amount dictionary (monthly_loan_amnt), which calculates the total loan amount for each score.
-        '''
-        dict_cum_profitability = {}
-        count_si = {}
-        monthly_profit = {}
-        monthly_loan_amnt = {}
-
-        for i in range(len(y_scores)):
-            si = round(y_scores[i], 2)
-            count_si[si] = count_si.get(si, 0) + 1
-            monthly_profit[si] = monthly_profit.get(si, 0) + profit[i]
-            monthly_loan_amnt[si] = monthly_loan_amnt.get(si, 0) + loan_amnt[i]
-
-        sorted_dict_score_profit = Utils.sort_dict(monthly_profit)
-        sorted_dict_loan_amnt = Utils.sort_dict(monthly_loan_amnt)
-        scores = list(sorted_dict_score_profit.keys())
-        profits = list(sorted_dict_score_profit.values())
-        loan_amnts = list(sorted_dict_loan_amnt.values())
-
-        # Cumulative profits
-        cumulative_profits = []
-        cumulative_profits.append(profits[0])
-        for i in range(1, len(profits)):
-            cumulative_profits.append(cumulative_profits[i-1] + profits[i])
-
-        # Cumulative loan amounts
-        cumulative_loan_amnt = []
-        cumulative_loan_amnt.append(loan_amnts[0])
-        for i in range(1, len(loan_amnts)):
-            cumulative_loan_amnt.append(cumulative_loan_amnt[i-1] + loan_amnts[i])
-
-        # Calculate cumulative profitability: cumulative profit / cumulative loan amount for each score
-        for i, key in enumerate(scores):
-            if cumulative_loan_amnt[i] == 0:
-                dict_cum_profitability[key] = 0
-            else:
-                dict_cum_profitability[key] = cumulative_profits[i] / cumulative_loan_amnt[i]
-
-        return (dict_cum_profitability, count_si, monthly_profit, monthly_loan_amnt)
 
     @staticmethod
     def credit_policy(
@@ -272,91 +121,15 @@ class Utils():
 
         return (
                 data,
-                n_acc, n_rej, model_profit,
-                baseline_profit, model_profit_per_loan,
+                n_acc,
+                n_rej,
+                model_profit,
+                baseline_profit,
+                model_profit_per_loan,
                 baseline_profit_per_loan,
-                model_profitability, baseline_profitability,
+                model_profitability,
+                baseline_profitability,
             )
-
-    @staticmethod
-    def sort_dict(d: dict) -> dict:
-        '''
-        Sort the dictionary by the key.
-        '''
-        return {k: d[k] for k in sorted(d)}
-
-    @staticmethod
-    def fit_loess(x: np.ndarray | list, y: np.ndarray | list) -> tuple[np.ndarray, np.ndarray]:
-        '''
-            Fit a loess curve.
-        '''
-        loess_result = pyloess.loess(x, y)
-        x_loess = loess_result[:, 0]
-        y_loess = loess_result[:, 1]
-
-        return (x_loess, y_loess)
-
-    @staticmethod
-    def calculate_profit_mean_by_label(profit: list, label: list) -> tuple[float, float]:
-        '''
-        Calculate the profit mean for each label (0 or 1), given the profit list and the label list.
-        '''
-        profit_defaulter = 0
-        profit_non_defaulter = 0
-        for i in range(len(profit)):
-            if label[i] == 1:
-                profit_defaulter += profit[i]
-            else:
-                profit_non_defaulter += profit[i]
-
-        return (np.mean(profit_defaulter), np.mean(profit_non_defaulter))
-
-    @staticmethod
-    def exp_profit_dict(
-            y_scores: np.ndarray, exp_repayment: float, exp_loss: float
-            ) -> dict:
-        '''
-        Calculate the expected profit for each observation and associate it to the score.
-        The expected profit is calculated by the formula:
-            - exp_profit = exp_repayment * (1-score) - exp_loss * score.
-        Then, the function creates and returns a dictionary that maps each score into the respective expected profit.
-        '''
-        score_exp_profit = {}
-        for score in y_scores:
-            score = round(score, 2)
-            exp_profit = exp_repayment * (1-score) - exp_loss * score
-            score_exp_profit[score] = score_exp_profit.get(score, 0) + exp_profit
-        return score_exp_profit
-
-    @staticmethod
-    def print_metrics_results(
-            model_name: str, rel_cumulative_profit: float, rel_profitability_mean: float, mean_acc_rate: float, mean_auc: float,
-            thresholds: list
-            ) -> None:
-        '''
-        Print the metrics results for the model.
-        '''
-        print("______________________________________________________________________________________")
-        print(f'Model: {model_name}')
-        print("______________________________________________________________________________________")
-        print(f'Relative Cumulative Profit: {rel_cumulative_profit:.3f}')
-        print(f'Relative Profitability Mean: {rel_profitability_mean:.3f}')
-        print(f'Mean Acceptance Rate: {mean_acc_rate:.3f}')
-        print(f'Profit by acceptance: {(rel_cumulative_profit/mean_acc_rate):.3f}')
-        print("______________________________________________________________________________________")
-        print(f'ROC AUC mean: {mean_auc:.3f}')
-        # print(f'Definition rate: {(1-count_equals/len(thresholds)):.3f}')
-        print('_____________________________________ THRESHOLDS _____________________________________')
-        print(thresholds)
-        print('______________________________________________________________________________________')
-
-    @staticmethod
-    def make_object_pickle(obj: object, file_name: str) -> None:
-        '''
-        Make an object pickle.
-        '''
-        with open(f'out/{file_name}.pkl', 'wb') as f:
-            pickle.dump(obj, f)
 
     @staticmethod
     def convert_floats(obj):
@@ -373,29 +146,6 @@ class Utils():
         '''
         with open(f'{file_dir}/{file_name}.json', 'w') as file:
             json.dump({k: Utils.convert_floats(v) for k, v in dict.items()}, file, indent=4)
-
-    @staticmethod
-    def get_threshold_by_percentile(y_scores: np.array, percentile: float) -> float:
-        '''
-        It sees the survival function predicted by the model (in pipeline) for the input_data
-        and evaluates the percentile (parameter) of the probabilities in the output_month
-        for each person to define the threshold.
-        In this sense the threshold is defined by:
-            - 1 represents a defaulter;
-            - 0 represents a non-defaulter.\n
-        The idea is to approve just those who have a probability of default lower than the threshold.
-        '''
-        return np.percentile(y_scores, percentile)
-
-    @classmethod
-    def use_exp_profit_to_def_thresh(
-            cls, train_profit: list | np.ndarray, y_train_true: list | np.ndarray, y_train_scores: list | np.ndarray
-            ) -> tuple[float, float]:
-        exp_loss, exp_repayment = cls.calculate_profit_mean_by_label(train_profit, y_train_true)
-        print(f'Loss: {exp_loss} \n Repayment: {exp_repayment}')
-        score_exp_profit = cls.exp_profit_dict(y_train_scores, exp_repayment, exp_loss)
-        threshold, max_x = cls.use_profit_maximization_to_define_thresh(score_exp_profit)
-        return (threshold, max_x)
 
     def betas_for_profit_maximization(
         y_train_scores: np.ndarray, y_train_true: np.ndarray,
@@ -499,43 +249,6 @@ class Utils():
 
         return threshold
 
-    @classmethod
-    def dict_fit_loess_and_return_max(cls, dict: dict) -> float:
-        '''
-        Fit a loess curve and return the maximum value.
-        The input is a dictionary that maps scores in profitability.
-        A loess curve is fitted in data where the x-axis is the score and the y-axis is the profitability,
-        and the threshold is defined as the score such that the profitability is maximized.
-        '''
-        sorted_data = cls.sort_dict(dict)
-        keys = list(sorted_data.keys())
-        x = np.array(keys)
-        y_values = [sorted_data[key] for key in keys]
-        y_values = np.array(y_values)
-
-        # Fit a LOESS model to the data
-        _, y_loess = cls.fit_loess(x, y_values)
-
-        # Find the maximum point on the LOESS curve
-        max_index = np.argmax(y_loess)
-        max_x = x[max_index]
-
-        return max_x
-
-    @classmethod
-    def calculate_cumulative_profit_for_dict(cls, d_profit: dict) -> dict:
-        '''
-        Calculate the cumulative profit. Given a dictionary that maps scores into its respective profit,
-        the cumulative profit is calculated by summing the profits of the scores in ascending order.
-        '''
-        d_cumulative_profit = {}
-        sorted_profit_dict = cls.sort_dict(d_profit)
-        scores = list(sorted_profit_dict.keys())
-        d_cumulative_profit[scores[0]] = sorted_profit_dict[scores[0]]
-        for i in range(1, len(scores)):
-            d_cumulative_profit[scores[i]] = d_cumulative_profit[scores[i-1]] + sorted_profit_dict[scores[i]]
-        return d_cumulative_profit
-
     def print_dates(
         self, X_train_start_date: pd.Timestamp, X_train_end_date: pd.Timestamp, Y_train_date: pd.Timestamp,
         test_date: pd.Timestamp, start_year: int
@@ -610,163 +323,6 @@ class Utils():
                 best_threshold = thr
 
         return best_threshold
-
-    @staticmethod
-    def use_profit_maximization_to_define_thresh(
-        dict_score_profit: dict, dict_score_quantity: dict,
-        d_profit_defaulter: dict,d_profit_non_defaulter: dict,  show: bool = 0,
-        ) -> float:
-        '''
-        Calculate the threshold that maximizes the profit.
-        '''
-        sorted_dict_score_profit = Utils.sort_dict(dict_score_profit)
-        scores = list(sorted_dict_score_profit.keys())
-        profits = list(sorted_dict_score_profit.values())
-        cumulative_profits = []
-        cumulative_profits.append(profits[0])
-        for i in range(1, len(profits)):
-            cumulative_profits.append(cumulative_profits[i-1] + profits[i])
-
-        # Fit a LOESS model to the data
-        x = np.array(scores)
-        y = np.array(cumulative_profits)
-        x_loess, y_loess = Utils.fit_loess(x, y)
-        # Find the maximum point on the LOESS curve
-        max_loess_cumulative_profit_index = np.argmax(y_loess)
-        max_loess = scores[max_loess_cumulative_profit_index]
-        # Find the maximum of the original data
-        max_profit_original_index = np.argmax(cumulative_profits)
-        max_profit_original = cumulative_profits[max_profit_original_index]
-        max_score_original = scores[max_profit_original_index]
-        threshold = max_score_original
-
-        if show:
-            # Plot
-            fig, ax1 = plt.subplots()
-            x = np.arange(len(scores))
-            ax1.plot(x, y_loess, label='LOESS')
-            ax1.plot(x, cumulative_profits, label='Cumulative Profit')
-            ax1.scatter(max_loess_cumulative_profit_index, y_loess[max_loess_cumulative_profit_index], color='red', s=40, label=f'LOESS Maximum = ({max_loess:.2f}, {Utils.format_number_to_str(y_loess[max_loess_cumulative_profit_index])[:5].replace(",", ".")} MM)')
-            ax1.scatter(max_profit_original_index, max_profit_original, color='green', s=40, label=f'Original Maximum = ({max_score_original:.2f}, {Utils.format_number_to_str(max_profit_original)[:5].replace(",", ".")} MM)')
-            ax1.set_xlabel('Scores')
-            ax1.set_ylabel('Cumulative Profit')
-            ax1.set_title('Scores vs Cumulative Profit')
-            # plt.grid(axis='x')
-            ax1.set_xticks(x)
-            ax1.set_xticklabels(scores)
-            ax1.xaxis.set_major_locator(ticker.MaxNLocator(integer=True))
-
-            # Profits axis
-            def_scores = list(d_profit_defaulter.keys())
-            non_def_scores = list(d_profit_non_defaulter.keys())
-            def_profit_sorted = {k: d_profit_defaulter[k] * (-1) for k in sorted(d_profit_defaulter)}
-            blue_values = [def_profit_sorted.get(score, 0) for score in scores]
-            red_values = [d_profit_non_defaulter.get(score, 0) for score in scores]
-            # Interpolation points
-            x = np.arange(len(scores))
-            x_interp = np.linspace(x.min(), x.max(), 500)
-            # Smooth curves using cubic spline interpolation
-            blue_spline = make_interp_spline(x, blue_values, k=3)
-            blue_smooth = blue_spline(x_interp)
-            red_spline = make_interp_spline(x, red_values, k=3)
-            red_smooth = red_spline(x_interp)
-            # Plot profits
-            ax2 = ax1.twinx()
-            width = 0.35
-            # Plotting the blue bars with higher transparency
-            ax2.bar(x, blue_values, width, label='Defaulter Profit', color='blue', alpha=0.3)
-            # Plotting the red bars with higher transparency
-            ax2.bar(x, red_values, width, label='Non-defaulter Profit', color='red', alpha=0.3)
-            # Plotting the smooth curves
-            ax2.plot(x_interp, blue_smooth, color='blue', linewidth=2, alpha=0.2)
-            ax2.plot(x_interp, red_smooth, color='red', linewidth=2, alpha=0.2)
-            ax2.set_ylabel('Profit')
-            ax2.set_xticks(x)
-            ax2.set_xticklabels(scores)
-            ax2.xaxis.set_major_locator(ticker.MaxNLocator(integer=True))
-            # Quantity
-            # sorted_dict_score_quantity = Utils.sort_dict(dict_score_quantity)
-            # y_quantity = np.array([sorted_dict_score_quantity[score] for score in scores])
-            # ax2 = ax1.twinx()
-            # ax2.bar(x, y_quantity, width=0.01, alpha=0.15, label='Quantity', align='center')
-            # ax2.set_ylabel('Quantity')
-            # Legend
-            leg1 = ax1.legend() # loc = 'upper left'
-            leg1.get_frame().set_facecolor('white')
-            leg1.get_frame().set_edgecolor('black')
-            leg1.get_frame().set_alpha(1)
-            leg2 = ax2.legend(loc='lower right')
-            leg2.get_frame().set_facecolor('white')
-            leg2.get_frame().set_edgecolor('black')
-            # Final adjusts
-            plt.tight_layout()
-            plt.gca().xaxis.set_major_locator(ticker.MaxNLocator())
-            plt.show()
-            plt.close()
-
-        return threshold
-
-    @staticmethod
-    def use_profitability_to_define_thresh(
-            data: dict, xlabel: str = "Scores", ylabel: str = "Profitability",
-            title: str = "Profitability per threshold", file_name: str = "profitability_and_scores", show: bool = 0
-        ) -> tuple[float, float]:
-        # Sort the dictionary by keys
-        sorted_data = Utils.sort_dict(data)
-        scores = list(sorted_data.keys())
-        scores = np.array(scores)
-        y_values = [sorted_data[key] for key in scores]
-        y_values = np.array(y_values)
-
-        # Fit a LOESS model to the data
-        x_loess, y_loess = Utils.fit_loess(scores, y_values)
-
-        # Find the maximum point on the original curve
-        max_index = np.argmax(y_values)
-        max_x = scores[max_index]
-        max_y = y_values[max_index]
-
-        x_zero = -1
-        for i in range(len(y_loess)):
-            if y_loess[i] <= 0:
-                x_zero = x_loess[i]
-                break
-
-        if show:
-            fig = plt.figure(figsize=(12, 8))
-            ax = fig.add_subplot(1, 1, 1)
-            # Plotting original data
-            plt.plot(scores, y_values, linewidth=2.5, label='Original data')
-            # Plotting the loess
-            plt.plot(x_loess, y_loess, 'r--', linewidth=2, label='LOESS')
-            # Highlight the maximum point on the LOESS curve
-            plt.scatter(max_x, max_y, color='red', s=40, label=f'Maximum = ({(max_x):.2f}, {max_y:.2f})')
-
-
-            for i in range(len(y_loess)-1, -1, -1):
-                if y_loess[i] >= 0.06:
-                    plt.scatter(x_loess[i], y_loess[i], color='purple', s=40, label=f'IP = ({(x_loess[i]):.2f}, {y_loess[i]:.2f})')
-                    break
-
-            # Adding event collection
-            yevents = EventCollection(y_values, color=[0.5, 0.1, 0.47], linelength=0.02, orientation='vertical', lineoffset=-0.045)
-            ax.add_collection(yevents)
-
-            # Adding labels and title
-            plt.xlabel(xlabel)
-            plt.ylabel(ylabel)
-            plt.title(title)
-
-            # Finalizing
-            plt.legend()
-            plt.tight_layout()
-            plt.gca().xaxis.set_major_locator(ticker.MaxNLocator())
-            plt.grid()
-            plt.show()
-            # plt.savefig(f'out/{file_name}.png', dpi=fig.dpi)
-            plt.close()
-
-        return (max_x, x_zero)
 
     @staticmethod
     def find_optimal_economic_threshold(
