@@ -244,61 +244,57 @@ class CreditSimulation():
             if self.model.y_train_scores_ended_loans.size == 0:
                 raise ValueError("There is no already labeled data in your train. Increase the training set to have usable data for the threshold definition.")
 
-            # Get train monthly infos to define the thresh using the training data
-            # The _dict suffix in the variable name indicates that the variable is a dictionary mapping scores (keys) to the quantity specified by the name (values)
-            (train_cumulative_profitability_dict, train_quantity_per_score_dict,
-            train_profit_dict, train_loan_amnt_dict
-            ) = Utils.get_monthly_infos_dicts(
-                self.model.y_train_scores_ended_loans, self.model.train_profit, self.model.train_loan_amnt
-            )
+            # Maks for defaulters and good payers
+            mask_defaulters = (self.model.y_train_true_ended_loans == 1)
+            mask_goods = ~mask_defaulters
 
-            (train_def_profit_dict, 
-            train_non_def_profit_dict
-            ) = Utils.map_scores_val_defaulter_non_defaulter(
-                self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                self.model.train_profit
-            )
+            # Calculate the total profit and loan amount for each category
+            defaulters_total_profit = self.model.train_profit[mask_defaulters].sum()
+            non_defaulters_total_profit = self.model.train_profit[mask_goods].sum()
 
-            (train_def_loan_amnt_dict,
-            train_non_def_loan_amnt_dict
-            ) = Utils.map_scores_val_defaulter_non_defaulter(
-                self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                self.model.train_loan_amnt
-            )
+            defaulters_total_loan_amnt = self.model.train_loan_amnt[mask_defaulters].sum()
+            non_defaulters_total_loan_amnt = self.model.train_loan_amnt[mask_goods].sum()
 
             print(f'Number of observations in train true ended loans: {len(self.model.y_train_true_ended_loans)}')
             print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans):.4f}')
             print(f'Test ROC AUC: {self.AUC_list[-1]:.4f}')
 
             if self.threshold_definition == 0:
-                threshold = Utils.use_profit_maximization_to_define_thresh(
-                    train_profit_dict, train_quantity_per_score_dict,
-                    train_def_profit_dict, train_non_def_profit_dict, show=False
+                threshold = Utils.find_optimal_economic_threshold(
+                    self.model.y_train_scores_ended_loans,
+                    self.model.train_profit,
+                    self.model.train_loan_amnt,
+                    strategy = 0
                 )
             elif self.threshold_definition == 1:
-                threshold, _ = Utils.use_profitability_to_define_thresh(
-                    train_cumulative_profitability_dict, show=False
+                threshold = Utils.find_optimal_economic_threshold(
+                    self.model.y_train_scores_ended_loans,
+                    self.model.train_profit,
+                    self.model.train_loan_amnt,
+                    strategy = 1
                 )
             elif self.threshold_definition == 2:
-                defaulters_total_profit = sum(train_def_profit_dict.values())
-                non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
                 threshold = Utils.betas_for_profit_maximization(
-                    self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                    defaulters_total_profit, non_defaulters_total_profit, show=False
+                    self.model.y_train_scores_ended_loans,
+                    self.model.y_train_true_ended_loans,
+                    defaulters_total_profit,
+                    non_defaulters_total_profit,
+                    show=False
                 )
             elif self.threshold_definition == 3:
                 threshold = Utils.find_fpr_fnr_equal_threshold(
-                    self.model.y_train_true_ended_loans, self.model.y_train_scores_ended_loans
+                    self.model.y_train_true_ended_loans,
+                    self.model.y_train_scores_ended_loans
                 )
             elif self.threshold_definition == 4:
-                defaulters_total_profit = sum(train_def_profit_dict.values())
-                defaulters_total_loan_amnt = sum(train_def_loan_amnt_dict.values())
-                non_defaulters_total_profit = sum(train_non_def_profit_dict.values())
-                non_defaulters_total_loan_amnt = sum(train_non_def_loan_amnt_dict.values())
                 threshold = Utils.betas_for_profitability_maximization(
-                    self.model.y_train_scores_ended_loans, self.model.y_train_true_ended_loans,
-                    defaulters_total_profit, defaulters_total_loan_amnt, non_defaulters_total_profit,
-                    non_defaulters_total_loan_amnt, show=False
+                    self.model.y_train_scores_ended_loans,
+                    self.model.y_train_true_ended_loans,
+                    defaulters_total_profit,
+                    defaulters_total_loan_amnt,
+                    non_defaulters_total_profit,
+                    non_defaulters_total_loan_amnt,
+                    show=False
                 )
             else:
                 raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")

@@ -579,7 +579,7 @@ class Utils():
         y_scores = np.asarray(y_scores)
 
         # Define thresholds to check
-        thresholds = np.linspace(0.0, 1.0, num_thresholds)
+        thresholds = np.unique(np.percentile(y_scores, np.linspace(0, 100, 1000)))
 
         best_threshold = None
         min_diff = float('inf')
@@ -767,3 +767,49 @@ class Utils():
             plt.close()
 
         return (max_x, x_zero)
+
+    @staticmethod
+    def find_optimal_economic_threshold(
+        y_scores: np.ndarray, 
+        profit: np.ndarray, 
+        loan_amnt: np.ndarray,
+        strategy: int = 0
+    ) -> float:
+        '''
+        This method determines the optimal credit score cutoff by constructing cumulative financial curves over the sorted population. 
+        If Strategy is set to 0, the optimization will consider the profit maximization.
+        If set to 1, it will consider profitability maximization.
+        '''
+        # Create a DataFrame for easy sorting
+        df = pd.DataFrame({
+            'score': y_scores,
+            'profit': profit,
+            'loan_amnt': loan_amnt
+        })
+        
+        # Sort by Score (Ascending: Low Risk to High Risk)
+        df = df.sort_values(by='score', ascending=True)
+        
+        # Calculate Cumulative Sums
+        df['cum_profit'] = df['profit'].cumsum()
+        
+        if strategy == 0: # Total Profit Maximization
+            # Find index where Total Profit is highest
+            max_idx = df['cum_profit'].idxmax()
+            optimal_threshold = df.loc[max_idx, 'score']
+            
+        elif strategy == 1: # Profitability Maximization
+            df['cum_loan'] = df['loan_amnt'].cumsum()
+            
+            # Avoid division by zero
+            df['profitability'] = np.where(
+                df['cum_loan'] > 0, 
+                df['cum_profit'] / df['cum_loan'], 
+                0
+            )
+            
+            # Find index where Profitability is highest
+            max_idx = df['profitability'].idxmax()
+            optimal_threshold = df.loc[max_idx, 'score']
+
+        return optimal_threshold
