@@ -40,14 +40,13 @@ class SAModel():
     def __init__(
             self, name: str, pipeline: Pipeline, data: pd.DataFrame,
             output_month: int = 8, train_test_columns: list = TRAIN_TEST_COLUMNS,
-            n_surv_func: int = 500, svm: bool = 0
+            n_surv_func: int = 500
             ) -> None:
         # Standard data
         self.name: str = name
         self.data: pd.DataFrame = data
         self.pipeline: Pipeline = pipeline
         self.output_month: int = output_month
-        self.svm: bool = svm
         self.train_test_columns: list = train_test_columns
         self.n_surv_func: int = n_surv_func
         # Training data
@@ -238,11 +237,6 @@ class SAModel():
             (abs(y_train['last_pymnt_d'].dt.year - y_train['issue_d'].dt.year)) * 12 + y_train['last_pymnt_d'].dt.month - y_train['issue_d'].dt.month
         ).astype('<f8')
 
-        # SVM models break if zero appears on the survival times
-        if self.svm:
-            # Add 1 to ignore time values equal to 0
-            y_train['diff_months'] += 1
-
         y_train = y_train[['status', 'diff_months']]
         y_train['status'] = y_train['status'].astype('category')
         self.y_train = np.array(y_train.to_records(index=False))
@@ -269,11 +263,6 @@ class SAModel():
             (abs(y_test['last_pymnt_d'].dt.year - y_test['issue_d'].dt.year)) * 12 + y_test['last_pymnt_d'].dt.month - y_test['issue_d'].dt.month
         ).astype('<f8')
         y_test.loc[y_test['status'] == 1, 'diff_months'] += 4
-
-        # SVM models break if zero appears on the survival times
-        if self.svm:
-            # Add 1 to ignore time values equal to 0
-            y_test['diff_months'] += 1
 
         y_test = y_test[['status', 'diff_months']]
 
