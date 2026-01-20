@@ -3,17 +3,13 @@ import numpy as np
 os.environ['PYTHONHASHSEED'] = '42'
 np.random.seed(42)
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import cross_val_score, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler, TargetEncoder, OneHotEncoder
 from sklearn.model_selection import KFold
 import scipy.stats as stats
-from sklearn.feature_selection import VarianceThreshold
 import sys
 sys.path.append('.')
 from Pipelines.functions.clf_functions import ClfModel
