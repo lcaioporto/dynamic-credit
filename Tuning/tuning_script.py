@@ -457,7 +457,6 @@ for CLF in TYPES:
         # Scorers
         punctual_custom_scorer = SAModel.punctual_custom_scorer
         ausc_custom_scorer = SAModel.ausc_custom_scorer
-        svm_roc_auc_scorer = SAModel.svm_custom_scorer
 
         sa_combinations = [
             ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),

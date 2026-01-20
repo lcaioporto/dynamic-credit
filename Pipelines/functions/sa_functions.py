@@ -5,30 +5,6 @@ from Pipelines.functions.utils import Utils
 from sklearn.metrics import roc_auc_score
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 
-# TRAIN_TEST_COLUMNS = [
-#     'acc_now_delinq', 'acc_open_past_24mths',
-#     'annual_inc', 'avg_cur_bal',
-#     'bc_open_to_buy', 'bc_util', 'delinq_2yrs', 'delinq_amnt', 'dti',
-#     'emp_length', 'fico_range_high', 'fico_range_low', 'inq_last_6mths',
-#     'installment', 'loan_amnt', 'mo_sin_old_il_acct',
-#     'mo_sin_old_rev_tl_op', 'mo_sin_rcnt_rev_tl_op', 'mo_sin_rcnt_tl',
-#     'mort_acc', 'mths_since_last_delinq', 'mths_since_last_major_derog',
-#     'mths_since_last_record', 'mths_since_recent_bc',
-#     'mths_since_recent_bc_dlq', 'mths_since_recent_inq',
-#     'mths_since_recent_revol_delinq', 'num_accts_ever_120_pd',
-#     'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_sats', 'num_bc_tl',
-#     'num_il_tl', 'num_op_rev_tl', 'num_rev_accts', 'num_rev_tl_bal_gt_0',
-#     'num_sats', 'num_tl_120dpd_2m', 'num_tl_30dpd', 'num_tl_90g_dpd_24m',
-#     'num_tl_op_past_12m', 'open_acc', 'pct_tl_nvr_dlq', 'percent_bc_gt_75',
-#     'pub_rec', 'pub_rec_bankruptcies', 'revol_bal', 'revol_util',
-#     'tax_liens', 'tot_coll_amt', 'tot_cur_bal', 'tot_hi_cred_lim',
-#     'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
-#     'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
-#     'sub_grade', 'purpose', 'home_ownership', 'grade', 'title',
-#     'f_initial_list_status', 'loan_amnt/annual_inc'
-#     ]
-
-# Without features: grade, sub_grade and installment
 TRAIN_TEST_COLUMNS = [
     'acc_now_delinq', 'acc_open_past_24mths',
     'annual_inc', 'avg_cur_bal',
@@ -112,22 +88,6 @@ class SAModel():
         else:
             probs = 1 - train_pred_surv[:, output_month]
         y_pred = Utils.quantile_normalization(probs)
-        # Get the true values
-        y_true = np.where(y_true['status'], 1, 0)
-        # Calculate the score using the output and y_true
-        score = roc_auc_score(y_true, y_pred)
-        return score
-
-    @staticmethod
-    def svm_custom_scorer(
-            pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
-            ) -> float:
-        '''
-        Define a custom scorer to evaluate the SVM model performance.
-        '''
-        # Get the model output
-        survival_risk = pipeline.predict(X)
-        y_pred = 1 - Utils.min_max_normalization(survival_risk)
         # Get the true values
         y_true = np.where(y_true['status'], 1, 0)
         # Calculate the score using the output and y_true
@@ -395,67 +355,3 @@ class SAModel():
         test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
         self.y_test_scores = Utils.quantile_normalization(test_probs)
         self.y_test_scores = 1 - self.y_test_scores
-
-    def apply_svm_output(self) -> None:
-        '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the SVM model.
-        For the FastKernelSurvival and FastSurvival:
-            - Lower ranks indicate shorter survival, higher ranks longer survival.
-            - It means that:
-                - Lower ranks are defaulter
-                - Higher ranks are non-defaulter\n
-        However, we want to higher ranks to indicate a defaulter and lower ranks to indicate a non-defaulter.
-        Hence, from the maximum value, we subtract each value predicted by the model to get the desired output.
-        '''
-        train_survival_risk = self.pipeline.predict(self.X_train)
-        self.y_train_scores = (1-Utils.min_max_normalization(train_survival_risk))
-        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
-
-        test_survival_risk = self.pipeline.predict(self.X_test)
-        self.y_test_scores = (1-Utils.min_max_normalization(test_survival_risk))
-
-    def apply_gradient_mean_output(self) -> None:
-        '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the survival function gradient mean.
-        '''
-        train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
-        train_lst_mean = [np.mean(np.gradient((1-row.y), row.x)) for row in train_pred_surv]
-        self.y_train_scores = Utils.min_max_normalization(train_lst_mean)
-
-        test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
-        test_lst_mean = [np.mean(np.gradient((1-row.y), row.x)) for row in test_pred_surv]
-        self.y_test_scores = Utils.min_max_normalization(test_lst_mean)
-
-    def apply_gradient_diff_output(self) -> None:
-        '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the gradient of the survival function.
-        '''
-        train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
-        train_gradients = [(np.gradient((1-row.y), row.x)) for row in train_pred_surv]
-        self.y_train_scores = Utils.min_max_normalization(
-            [(grad[self.output_month]-grad[self.output_month//2]) for grad in train_gradients]
-        )
-        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
-
-        test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
-        test_gradients = [(np.gradient((1-row.y), row.x)) for row in test_pred_surv]
-        self.y_test_scores = Utils.min_max_normalization(
-            [(grad[self.output_month]-grad[self.output_month//2]) for grad in test_gradients]
-            )
-
-    def apply_months_diff_output(self) -> None:
-        '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the difference between the probabilities in 2 different months
-        of the survival curve.
-        '''
-        train_pred_surv = self.pipeline.predict_survival_function(self.X_train)
-        train_probs = [1-(row.y[12]-row.y[6]) for row in train_pred_surv]
-        self.y_train_scores = Utils.min_max_normalization(train_probs)
-
-        test_pred_surv = self.pipeline.predict_survival_function(self.X_test)
-        test_probs = [1-(row.y[12]-row.y[6]) for row in test_pred_surv]
-        self.y_test_scores = Utils.min_max_normalization(test_probs)
