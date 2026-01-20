@@ -13,6 +13,7 @@ import time
 from credit_simulation import CreditSimulation
 import numpy as np
 import argparse
+import subprocess
 
 parser = argparse.ArgumentParser()
 
@@ -32,6 +33,18 @@ else:
     print("Running final experiment")
     OD_EXPERIMENT: bool = False
 
+# Verify possible GPU disponibility for the XGBoost
+try:
+    subprocess.check_output('nvidia-smi')
+    gpu_available = True
+    print(">> GPU detected. XGBoost will run on CUDA.")
+except Exception:
+    gpu_available = False
+    print(">> No GPU detected. XGBoost will run on CPU.")
+
+# Define the device
+xgb_device = 'cuda' if gpu_available else 'cpu'
+
 # On the OD Experiment only the two RSF approaches are tested
 # All hyper-parameters were defined according the results given by the tuning script
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
@@ -42,9 +55,9 @@ if OD_EXPERIMENT:
     ]
 else:
     MODELS = [
-        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=4.281332398719395, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
+        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=4.281332398719395, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
         ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device='cuda'), 1),
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device=xgb_device), 1),
         ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
         ]
 
@@ -198,14 +211,22 @@ class CreditScoringPipeline():
                     model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
                 
                 if not OD_EXPERIMENT:
-                    print(f"THRESHOLD DEFINITION: {threshold_definition}.")
+                    print(f"THRESHOLD DEFINITION: {threshold_definition}")
                 else:
                     print(f"PRELIMINARY EXPERIMENT")
                 print(f"DEFAULTERS HARM: {DEFAULTER_HARM_FACTOR}")
                 credit_simulation_instance = CreditSimulation(
-                    model=model_instance, sa=(not clf), plot_surv_curve=self.plot_survival_curve, threshold_definition=threshold_definition,
-                    start_date=START_DATE, final_date=FINAL_DATE, y_gap=Y_GAP, is_sample=self.sample, is_term60=TERM60,
-                    defaulter_harm_factor=DEFAULTER_HARM_FACTOR, od_experiment=OD_EXPERIMENT
+                    model=model_instance,
+                    sa=(not clf),
+                    plot_surv_curve=self.plot_survival_curve,
+                    threshold_definition=threshold_definition,
+                    start_date=START_DATE,
+                    final_date=FINAL_DATE,
+                    y_gap=Y_GAP,
+                    is_sample=self.sample,
+                    is_term60=TERM60,
+                    defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
+                    od_experiment=OD_EXPERIMENT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
