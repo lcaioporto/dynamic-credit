@@ -96,7 +96,7 @@ class SAModel():
     @staticmethod
     def ausc_custom_scorer(
         pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
-    ) -> None:
+    ) -> float:
         '''
         Get a list of values that indicate the observations probability of becoming
         a defaulter, based on the area under survival curve. It's a number between 0 and 1, where

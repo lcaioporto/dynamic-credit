@@ -108,7 +108,7 @@ class ClfModel():
             (y_train['last_pymnt_d'] <= y_date-pd.DateOffset(months=4)) & (y_train['label'] == 1)
         ).astype(int)
 
-        # Define sample_weigth
+        # Define sample_weight
         issue_d = pd.to_datetime(y_train['issue_d'])
         last_pymnt = pd.to_datetime(y_train['last_pymnt_d'])
 
