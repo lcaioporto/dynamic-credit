@@ -97,6 +97,13 @@ inconsistent_mask = (data['label'] == 0) & (data['profit'] < 0)
 print(f"Dropping {inconsistent_mask.sum()} rows with negative profit marked as good payers.")
 data = data.loc[~inconsistent_mask].reset_index(drop=True)
 
+# There is a list of 60 observations that present NaN values at all the following features in our experiments period:
+# 'mo_sin_rcnt_tl', 'num_accts_ever_120_pd', 'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_tl', 'num_il_tl', 'num_op_rev_tl', 'num_rev_tl_bal_gt_0',
+# 'num_tl_30dpd', 'num_tl_90g_dpd_24m', 'num_tl_op_past_12m', 'tot_coll_amt', 'tot_cur_bal', 'tot_hi_cred_lim', 'total_il_high_credit_limit', 'total_rev_hi_lim'
+# To avoid noisy data, these 60 will be removed
+# And there is one unique outlier in which both 'mo_sin_rcnt_rev_tl_op' and 'mo_sin_rcnt_rev_tl_op' are NaN. It will also be removed.
+data = data.dropna(subset=['num_accts_ever_120_pd', 'mo_sin_rcnt_rev_tl_op'])
+
 # Classify features
 
 # Binary features
@@ -156,7 +163,7 @@ to_drop = [column for column in upper.columns if any(upper[column] > 0.9)]
 print(f"High correlation features to consider dropping: {to_drop}")
 
 # Define train and test dates
-X_train_start_date = pd.to_datetime('2012-08-01')
+X_train_start_date = pd.to_datetime('2012-09-01')
 X_train_end_date = pd.to_datetime('2014-04-01')
 y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date - in pratice, ignored because only the true labels are used (making OOT and OOS comparision fairer)
 test_date = y_train_date
