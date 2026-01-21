@@ -103,9 +103,21 @@ class SAModel():
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
         '''
-        train_pred_surv = pipeline.predict_survival_function(X)
-        train_probs = np.array([np.trapz(x=row.x, y=row.y) for row in train_pred_surv])
-        y_scores = 1 - Utils.min_max_normalization(train_probs)
+        model = pipeline.named_steps['sa']
+        X_transformed = pipeline.named_steps["preprocessor"].transform(X)
+        train_pred_surv = model.predict_survival_function(X_transformed)
+        if isinstance(model, CPHLifelinesWrapper):
+            train_probs = np.trapz(
+                train_pred_surv.values, 
+                x=train_pred_surv.index, 
+                axis=0
+            )
+        else:
+            times = model.event_times_
+            train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
+        
+        y_scores = Utils.min_max_normalization(train_probs)
+        y_scores = 1 - y_scores
         y_true = np.where(y_true['status'], 1, 0)
         score = roc_auc_score(y_true, y_scores)
         return score
