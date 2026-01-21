@@ -35,9 +35,9 @@ parser.add_argument(
 args = parser.parse_args()
 OOT = args.oot.lower() == 'true'
 print(f"Script starting with OOT set to: {OOT}")
-TYPES = [1, 0] # 1 refers to tuning classifiers and 0 to tuning SA models
+TYPES = [0, 1] # 0 refers to tuning SA models and 1 to tuning classifiers
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
-N_JOBS = -1 # Parallellism
+N_JOBS = -1    # Parallellism
 N_ITER = 100
 
 # Without features: grade, sub_grade and installment
@@ -76,10 +76,10 @@ print("Data successfully imported!")
 print("Processing data...")
 data.drop(columns=['verification_status'], inplace=True)
 data['loan_amnt/annual_inc'] = np.where(
-            data['annual_inc'] != 0,
-            data['loan_amnt']/data['annual_inc'],
-            999999
-        )
+    data['annual_inc'] != 0,
+    data['loan_amnt']/data['annual_inc'],
+    999999
+)
 
 # Adapt date format - Transform to pandas datetime type
 data['issue_d'] = pd.to_datetime(data['issue_d'], format='%b-%Y')
@@ -115,7 +115,6 @@ numeric_features = data.select_dtypes(include=['float']).columns
 
 # Remove 'int_rate', 'profit' and 'installment'
 numeric_features = numeric_features.drop(['int_rate', 'profit', 'installment'])
-print(f"NUMERICAL FEATS: {list(numeric_features)}")
 
 # Categorical features
 categorical_features = data.select_dtypes(include=['object']).columns
@@ -128,9 +127,10 @@ te_cat_feats = [col for col in categorical_features if len(data[col].unique()) >
 te_cat_feats.remove('id')
 categorical_features = categorical_features.drop('id')
 
-print(f"CATEGORICAL FEATS: {list(categorical_features)}")
-print(f"OHE FEATS: {ohe_cat_feats}")
-print(f"TE FEATS: {te_cat_feats}")
+print(f"Numeric features: {numeric_features}")
+print(f"OHE categorical features: {ohe_cat_feats}")
+print(f"TE categorical features: {te_cat_feats}")
+print(f"Binary features: {binary_features}")
 
 # Group by issue day
 
@@ -154,15 +154,9 @@ if OOT:
 else:
     cv_strategy = KFold(n_splits=5, shuffle=True, random_state=42) # Random cross-validation
 
-print("Data sucessfully processed!")
+print("Data sucessfully preprocessed!")
 
-# Quick check for correlation
-corr_matrix = data[numeric_features].corr().abs()
-upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool))
-to_drop = [column for column in upper.columns if any(upper[column] > 0.9)]
-print(f"High correlation features to consider dropping: {to_drop}")
-
-# Define train and test dates
+# Define train and test dates inside the validation period
 X_train_start_date = pd.to_datetime('2012-09-01')
 X_train_end_date = pd.to_datetime('2014-04-01')
 y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date - in pratice, ignored because only the true labels are used (making OOT and OOS comparision fairer)
@@ -173,102 +167,73 @@ if OOT:
     output_dir_root = "Tuning/tuning_out/OOT"
 else:
     output_dir_root = "Tuning/tuning_out/OOS"
-# Ensure the directories exist
+
+# Ensure the output directory exist
 os.makedirs(f"{output_dir_root}", exist_ok=True)
 
 for CLF in TYPES:
     if CLF:
-        print("Running tuning for classifiers...")
-        # Classifier tuning
-        # - LogisticRegression
-        # - XGBoost
+        model_instance = ClfModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
+    else:
+        model_instance = SAModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
 
-        clf_model_instance = ClfModel(
-                name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS
-            )
-        clf_model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
-        clf_model_instance.set_test_data(test_date)
-        clf_X_train, clf_y_train = clf_model_instance.X_train, clf_model_instance.y_train_true
-        clf_X_test, clf_y_test = clf_model_instance.X_test, clf_model_instance.y_test
+    if CLF:
+        model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
+    else:
+        model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
+    
+    model_instance.set_test_data(test_date)
+    X_train, y_train = model_instance.X_train, model_instance.y_train_true
+    X_test, y_test = model_instance.X_test, model_instance.y_test
 
-        # Define groups_train and remove it from the training data
-        clf_groups_train = clf_X_train['group']
-        clf_X_train.drop('group', axis='columns', inplace=True)
-        clf_X_test.drop('group', axis='columns', inplace=True)
+    # Define groups_train and remove it from the training data
+    groups_train = X_train['group']
+    X_train.drop('group', axis='columns', inplace=True)
+    X_test.drop('group', axis='columns', inplace=True)
 
-        # Evaluate the distribution of the data
-        print(f"y_train: {clf_y_train}")
-        n_pos = sum(clf_y_train)
-        n_neg = len(clf_y_train) - n_pos
-        print(f"N_neg / n_pos: {n_neg/n_pos:.4f}")
-        print(f"N SAMPLES IN TRAIN: {len(clf_y_train)}.\nQUANTITY OF POSITIVE LABELS: {n_pos}.\nPERCENTAGE: {n_pos/len(clf_y_train):.2f}")
-        print("_________________________________________________________________________________________")
-        n_pos = sum(clf_y_test)
-        print(f"y_test: {clf_y_test}")
-        print(f"N SAMPLES IN TRAIN: {len(clf_y_test)}.\nQUANTITY OF POSITIVE LABELS: {n_pos}.\nPERCENTAGE: {n_pos/len(clf_y_test):.2f}")
-
-        # Define the preprocessor
+    # Define the preprocessor
+    if CLF:
         preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
-        preprocessor
+    else:
+        preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, [], binary_features)
 
-        # Define the parameters dictionaries
-        # Pipelines parameters
-        single_te_params = {"preprocessor__cat__encoder__smooth": stats.uniform(0.20, 0.80)}
-        multiple_te_params = {
-            f"preprocessor__cat__{cat}__smooth": stats.uniform(0.20, 0.80)
-            for cat in categorical_features
-        }
-        # Model's parameters
-        # LR
-        lr_params = {
-            "classifier__C": np.logspace(-4, 4, 20), 
-            'classifier__tol': np.logspace(-5, -1, 5)
-        }
-        # XGBoost
-        xgb_params = {
-            "classifier__n_estimators": np.arange(100, 10000, 200),
-            "classifier__max_depth": [2, 3, 5, 7, 9],
-            "classifier__learning_rate": np.arange(1e-04, 1e-02 + 1e-05, 3e-04),
-            "classifier__subsample": [0.7, 0.8, 0.9],
-            "classifier__colsample_bytree": [0.7, 0.8, 0.9],
-            "classifier__gamma": [0, 0.1, 0.2, 0.3, 0.4],
-            "classifier__reg_alpha": [0, 0.1, 0.2, 0.3, 0.4], # L1 reg
-            "classifier__reg_lambda": [1, 1.2, 1.4], # L2 reg
-            "classifier__scale_pos_weight": randint(3, 9), # Class imbalance
-            "classifier__min_child_weight": randint(1, 10)
-        }
-        # Scorer
-        clf_roc_auc_scorer = 'roc_auc'
+    # Hyperparameters grid search
+    lr_params = {
+        "model__C": np.logspace(-4, 4, 20), 
+        'model__tol': np.logspace(-5, -1, 5)
+    }
+    xgb_params = {
+        "model__n_estimators": np.arange(100, 10000, 200),
+        "model__max_depth": [2, 3, 5, 7, 9],
+        "model__learning_rate": np.arange(1e-04, 1e-02 + 1e-05, 3e-04),
+        "model__subsample": [0.7, 0.8, 0.9],
+        "model__colsample_bytree": [0.7, 0.8, 0.9],
+        "model__gamma": [0, 0.1, 0.2, 0.3, 0.4],
+        "model__reg_alpha": [0, 0.1, 0.2, 0.3, 0.4], # L1 reg
+        "model__reg_lambda": [1, 1.2, 1.4], # L2 reg
+        "model__scale_pos_weight": randint(3, 9), # Class imbalance
+        "model__min_child_weight": randint(1, 10)
+    }
+    cph_params = {
+        'model__penalizer': list(np.logspace(-3, 3, 10)),
+        'model__l1_ratio': list(np.linspace(0.1, 0.9, 10))
+    }
+    n_features = X_train.shape[1]
+    rsf_params = {
+        "model__n_estimators": [100, 200, 300, 400, 500, 600],
+        "model__mtry": np.arange(int(np.sqrt(n_features)), n_features // 2 + 1),
+        "model__min_node_size": np.arange(3, 21),
+        "model__max_depth": [3, 5, 8, 11, 14],
+        "model__sample_fraction": np.arange(0.3, 0.9, step=0.2),
+        "model__split_rule": ["logrank", "extratrees"]
+    }
 
-        unique, counts = np.unique(clf_y_train, return_counts=True)
+    # Scorers
+    roc_auc_scorer = 'roc_auc'
+    punctual_custom_scorer = SAModel.punctual_custom_scorer
+    ausc_custom_scorer = SAModel.ausc_custom_scorer
 
-        print("Train target vector")
-        for label, count in zip(unique, counts):
-            print(f"Class {label}: {count}")
-        print("_______________________________________________")
-        if OOT:
-            for train_idx, test_idx in cv_strategy.split(clf_X_train, clf_y_train, groups=clf_groups_train):
-                # Extract train and test labels
-                train_labels = clf_y_train[train_idx]
-                test_labels = clf_y_train[test_idx]
-
-                print(f"Train indexes: {train_idx[0]}-{train_idx[-1]}")
-                print(f"Test indexes: {test_idx[0]}-{test_idx[-1]}")
-
-                # Count occurrences of each class in train and test labels
-                unique_train, counts_train = np.unique(train_labels, return_counts=True)
-                unique_test, counts_test = np.unique(test_labels, return_counts=True)
-                
-                # Print the counts in a readable format
-                print("Train Labels:")
-                for label, count in zip(unique_train, counts_train):
-                    print(f"Class {label}: {count}")
-                
-                print("Test Labels:")
-                for label, count in zip(unique_test, counts_test):
-                    print(f"Class {label}: {count}")
-                print("____________________________________________")
-
+    if CLF:
         # Verify possible GPU disponibility
         try:
             subprocess.check_output('nvidia-smi')
@@ -280,280 +245,97 @@ for CLF in TYPES:
 
         # Define the device
         xgb_device = 'cuda' if gpu_available else 'cpu'
-
-        clf_combinations = [
-            ("LR_tuned", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), [lr_params]),
-            ("XGBoost_tuned", preprocessor, XGBClassifier(n_jobs=1, random_state=42, device=xgb_device), [xgb_params]),
+        
+        combinations = [
+            ("LR", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), lr_params, roc_auc_scorer),
+            ("XGB", preprocessor, XGBClassifier(n_jobs=1, random_state=42, device=xgb_device), xgb_params, roc_auc_scorer),
         ]
-
-        # Run random search to tune hyperparameters
-
-        # List to save the output (scores)
-        clf_res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
-        best_params = {}
-        all_detailed_results = []
-
-        for title, preprocess, model, params in clf_combinations:
-            # Define the classifier pipeline
-            clf = Pipeline(
-                steps=[
-                    ("preprocessor", preprocessor),
-                    ("classifier", model),
-                ]
-            )
-            if params != []:
-                # Define the dictionary of parameters
-                params_dict = {}
-                for p in params:
-                    params_dict.update(p)
-                
-                # Properly define the number of jobs for the Randomized Search according to the GPU disponibility
-                if title == "XGBoost_tuned" and gpu_available:
-                    cv_n_jobs = 1
-                    print(f"Enforcing n_jobs=1 for {title} to ensure safe GPU usage.")
-                else:
-                    cv_n_jobs = N_JOBS
-                # Tune hyper-parameters in params_dict dictionary
-                # using random search and times series split for cross validation
-                rs = RandomizedSearchCV(
-                    clf,
-                    param_distributions=params_dict,
-                    n_iter=N_ITER,
-                    scoring=clf_roc_auc_scorer,
-                    cv=cv_strategy,
-                    n_jobs=cv_n_jobs,
-                    random_state=0,
-                )
-                # Fit the random search
-                print(f"Fitting RS for {title}...")
-                if OOT:
-                    rs.fit(clf_X_train, clf_y_train, groups=clf_groups_train)
-                else:
-                    rs.fit(clf_X_train, clf_y_train)
-                print("Fitting finished!")
-
-                rs_df = pd.DataFrame(rs.cv_results_)
-                rs_df['Model'] = title
-                all_detailed_results.append(rs_df)
-
-                # Use the best estimator to predict in the test data
-                clf_y_hat_test = rs.best_estimator_.predict_proba(clf_X_test)[:, 1]
-                # Evaluate the performance of the best estimator using ROC AUC
-                test_score = roc_auc_score(clf_y_test, clf_y_hat_test)
-                # Get the cross validation score
-                cv_score = rs.best_score_
-                # Append the best parameters to the best_params dictionary
-                best_params[title] = rs.best_params_
-
-            else:
-                # No params to tune, just evaluate the model using cross validation
-                cv_results = cross_val_score(
-                        clf,
-                        clf_X_train,
-                        clf_y_train,
-                        groups=clf_groups_train,
-                        scoring=clf_roc_auc_scorer,
-                        cv=cv_strategy,
-                    )
-                # Get the cross validation score
-                cv_score = cv_results.mean()
-                # Fit the model in the training data
-                clf.fit(clf_X_train, clf_y_train)
-                # Evaluate the model in the test data using ROC AUC
-                clf_y_hat_test = clf.predict_proba(clf_X_test)[:, 1]
-                test_score = roc_auc_score(clf_y_test, clf_y_hat_test)
-            
-            print(f"Best params for {title}:\n{best_params[title]}")
-            print(f"===== Model {title} finished =====")
-            
-            # Append the results
-            new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
-            clf_res = pd.concat([clf_res, new_row.to_frame().T], ignore_index=True)
-
-        # Print the results
-        print(f'Clf res:\n{clf_res}\n')
-        print(f'Best params: {best_params}')
-        with open(f'{output_dir_root}/clf_best_params_{OOT}.txt', 'w') as f:
-            f.write(str(best_params))
-            f.write("\n\n")
-            f.write(clf_res.to_string())
-
-        final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
-        cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
-        split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
-        cols.extend(sorted(split_cols))
-        remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
-        final_detailed_df = final_detailed_df[cols + remaining_cols]
-
-        with open(f'{output_dir_root}/clf_detailed_results_{OOT}.txt', 'w') as f:
-            f.write(final_detailed_df.to_string())
-
-        print("Classifiers tuning finished!")
-        print("="*50)
-
     else:
-        # Survival analysis tuning
-        # - Cox's PH
-        # - Random Survival Forest
-        print("Running tuning for the SA models...")
-        sa_model_instance = SAModel(
-                name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS
-            )
-
-        # Set train and test data
-        sa_model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
-        sa_model_instance.set_test_data(test_date)
-        train_cov_data, train_survival_data = sa_model_instance.X_train, sa_model_instance.y_train_true
-        test_cov_data, test_survival_data = sa_model_instance.X_test, sa_model_instance.y_test
-
-        print(f"TRAIN SURVIVAL DATA: {train_survival_data}")
-        cont = 0
-        for i in train_survival_data:
-            if i[0] == True:
-                cont += 1
-        print(f"N SAMPLES IN TRAIN: {len(train_survival_data)}.\nQUANTITY OF POSITIVE LABELS: {cont}. PERCENTAGE: {cont/len(train_survival_data):.2f}")
-        print("_________________________________________________________________________________________")
-        print(f"TEST SURVIVAL DATA: {test_survival_data}")
-        cont = 0
-        for i in test_survival_data:
-            if i[0] == True:
-                cont += 1
-        print(f"N SAMPLES IN TRAIN: {len(test_survival_data)}.\nQUANTITY OF POSITIVE LABELS: {cont}. PERCENTAGE: {cont/len(test_survival_data):.2f}")
-
-        # Define variables and parameters to tune
-
-        # Define groups_train and remove it from the training data
-        sa_groups_train = train_cov_data['group']
-        train_cov_data.drop('group', axis='columns', inplace=True)
-        test_cov_data.drop('group', axis='columns', inplace=True)
-        n_groups = len(sa_groups_train.unique())
-        print(f'N groups: {n_groups}')
-
-
-        # Define the preprocessor - Ignore target encoding
-        # Important observation: in the case, there's no missing values in the features previously 
-        # selected for target encoding
-        preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, [], binary_features)
-
-        # Define the parameters dictionaries
-        # Pipelines parameters
-        single_te_params = {"preprocessor__cat__encoder__smooth": stats.uniform(0.20, 0.80)}
-        multiple_te_params = {
-            f"preprocessor__cat__{cat}__smooth": stats.uniform(0.20, 0.80)
-            for cat in categorical_features
-        }
-        # Model's parameters
-
-        # CPH Lifelines
-        cox_params = {
-            'sa__penalizer': list(np.logspace(-3, 3, 10)),
-            'sa__l1_ratio': list(np.linspace(0.1, 0.9, 10))
-        }
-
-        # Grid for Ranger Forest Survival
-        n_features = train_cov_data.shape[1]
-        rsf_params = {
-            "sa__n_estimators": [100, 200, 300, 400, 500, 600],
-            "sa__mtry": np.arange(int(np.sqrt(n_features)), n_features // 2 + 1),
-            "sa__min_node_size": np.arange(3, 21),
-            "sa__max_depth": [3, 5, 8, 11, 14],
-            "sa__sample_fraction": np.arange(0.3, 0.9, step=0.2),
-            "sa__split_rule": ["logrank", "extratrees"]
-        }
-
-        # Scorers
-        punctual_custom_scorer = SAModel.punctual_custom_scorer
-        ausc_custom_scorer = SAModel.ausc_custom_scorer
-
-        sa_combinations = [
-            ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], ausc_custom_scorer),
-            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], ausc_custom_scorer),
+        combinations = [
+            # ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
+            ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer),
         ]
 
-        # Run random search
+    # List to save the output (scores)
+    res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
+    best_params = {}
+    all_detailed_results = []
 
-        # List to save the output (scores)
-        sa_res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
-        best_params = {}
-        all_detailed_results = []
+    for title, preprocess, model, params, scorer in combinations:
+        # Define the pipeline
+        pipeline = Pipeline(
+            steps=[
+                ("preprocessor", preprocessor),
+                ("model", model),
+            ]
+        )
+        
+        # Properly define the number of jobs for each model
+        if (title == "XGB" and gpu_available) or (title == "CPH") or (title == "RSF"):
+            cv_n_jobs = 1
+            print(f"Enforcing n_jobs=1 for {title}.")
+        else:
+            cv_n_jobs = N_JOBS
 
-        for title, preprocess, model, params, scorer in sa_combinations:
-            # Define the classifier pipeline
-            sa = Pipeline(
-                steps=[
-                    ("preprocessor", preprocessor),
-                    ("sa", model),
-                ]
-            )
-            if params != []:
-                # Define the dictionary of parameters
-                params_dict = {}
-                for p in params:
-                    params_dict.update(p)
-                # Tune hyper-parameters in params_dict dictionary
-                # using random search and times series split for cross validation
-                rs = RandomizedSearchCV(
-                    sa,
-                    param_distributions=params_dict,
-                    n_iter=N_ITER,
-                    scoring=scorer,
-                    cv=cv_strategy,
-                    n_jobs=1, # The lifelines library presents instability to work with parallellism and the Ranger Forest Survival requires too much memory to train and causes memory leak when parellelizing the search
-                    random_state=0,
-                    error_score='raise'
-                )
-                print(f"Fitting RS for {title}...")
-                if OOT:
-                    rs.fit(train_cov_data, train_survival_data, groups=sa_groups_train)
-                else:
-                    rs.fit(train_cov_data, train_survival_data)
-                print("Fitting finished!")
+        rs = RandomizedSearchCV(
+            pipeline,
+            param_distributions=params,
+            n_iter=N_ITER,
+            scoring=scorer,
+            cv=cv_strategy,
+            n_jobs=cv_n_jobs,
+            random_state=0,
+            error_score='raise'
+        )
+        # Fit the random search
+        print(f"Fitting RS for {title}...")
+        if OOT:
+            rs.fit(X_train, y_train, groups=groups_train)
+        else:
+            rs.fit(X_train, y_train)
+        print("Fitting finished!")
 
-                rs_df = pd.DataFrame(rs.cv_results_)
-                rs_df['Model'] = title
-                all_detailed_results.append(rs_df)
+        rs_df = pd.DataFrame(rs.cv_results_)
+        rs_df['Model'] = title
+        all_detailed_results.append(rs_df)
+        
+        if CLF:
+            # Use the best estimator to predict in the test data
+            y_hat_test = rs.best_estimator_.predict_proba(X_test)[:, 1]
+            # Evaluate the performance of the best estimator using ROC AUC
+            test_score = roc_auc_score(y_test, y_hat_test)
+        else:
+            test_score = scorer(rs.best_estimator_, X_test, y_test)
 
-                test_score = scorer(rs.best_estimator_, test_cov_data, test_survival_data)
-                cv_score = rs.best_score_
-                df_cv_results = pd.DataFrame(rs.cv_results_)
-                best_params[title] = rs.best_params_
+        # Get the cross validation score
+        cv_score = rs.best_score_
+        # Append the best parameters to the best_params dictionary
+        best_params[title] = rs.best_params_
+        
+        print(f"Best params for {title}:\n{best_params[title]}")
+        print(f"===== Model {title} finished =====")
+        
+        # Append the results
+        new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
+        res = pd.concat([res, new_row.to_frame().T], ignore_index=True)
 
-            else:
-                # No params to tune, just evaluate the model using cross validation
-                cv_results = cross_val_score(
-                        sa,
-                        train_cov_data,
-                        train_survival_data,
-                        groups=sa_groups_train,
-                        scoring=scorer,
-                        cv=cv_strategy,
-                    )
-                cv_score = cv_results.mean()
-                sa.fit(train_cov_data, train_survival_data)
-                test_score = scorer(sa, test_cov_data, test_survival_data)
-            
-            print(f"Best params for {title}:\n{best_params[title]}")
-            print(f"===== Model {title} finished =====")
-            
-            # Append the results
-            new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
-            sa_res = pd.concat([sa_res, new_row.to_frame().T], ignore_index=True)
+    # Print the results
+    print(f'Results:\n{res}\n')
+    print(f'Best params: {best_params}')
+    with open(f'{output_dir_root}/best_params_{CLF}_{OOT}.txt', 'w') as f:
+        f.write(str(best_params))
+        f.write("\n\n")
+        f.write(res.to_string())
 
-        print(f"SA res:\n{sa_res}\n")
-        print(f"Best params: {best_params}")
-        with open(f'{output_dir_root}/sa_best_params_{OOT}.txt', 'w') as f:
-            f.write(str(best_params))
-            f.write("\n\n")
-            f.write(sa_res.to_string())
+    final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
+    cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
+    split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
+    cols.extend(sorted(split_cols))
+    remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
+    final_detailed_df = final_detailed_df[cols + remaining_cols]
 
-        final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
-        cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
-        split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
-        cols.extend(sorted(split_cols))
-        remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
-        final_detailed_df = final_detailed_df[cols + remaining_cols]
+    with open(f'{output_dir_root}/detailed_results_{CLF}_{OOT}.txt', 'w') as f:
+        f.write(final_detailed_df.to_string())
 
-        with open(f'{output_dir_root}/sa_detailed_results_{OOT}.txt', 'w') as f:
-            f.write(final_detailed_df.to_string())
-
-        print("SA tuning finished!")
+    print(f"Tuning finished for {'classifiers' if CLF else 'SA models'}!")
+    print("="*50)
