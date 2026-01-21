@@ -70,7 +70,7 @@ print("Importing data...")
 # Read data
 input_file_path = '../data/LCData_accptd-processed.parquet'
 data = pd.read_parquet(input_file_path)
-if SAMPLE: data = data.sample(frac=0.1, random_state=42)
+if SAMPLE: data = data.sample(frac=0.01, random_state=42)
 print("Data successfully imported!")
 
 print("Processing data...")
@@ -252,7 +252,7 @@ for CLF in TYPES:
         ]
     else:
         combinations = [
-            # ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
+            ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
             ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer),
         ]
 
@@ -322,7 +322,14 @@ for CLF in TYPES:
     # Print the results
     print(f'Results:\n{res}\n')
     print(f'Best params: {best_params}')
-    with open(f'{output_dir_root}/best_params_{CLF}_{OOT}.txt', 'w') as f:
+
+    # File names
+    type_label = "clf" if CLF else "sa"
+    val_label = "oot" if OOT else "oos"
+    best_params_file_name = f'{output_dir_root}/best_params_{type_label}_{val_label}.txt'
+    detailed_results_file_name = f'{output_dir_root}/detailed_results_{type_label}_{val_label}.txt'
+
+    with open(best_params_file_name, 'w') as f:
         f.write(str(best_params))
         f.write("\n\n")
         f.write(res.to_string())
@@ -334,7 +341,7 @@ for CLF in TYPES:
     remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
     final_detailed_df = final_detailed_df[cols + remaining_cols]
 
-    with open(f'{output_dir_root}/detailed_results_{CLF}_{OOT}.txt', 'w') as f:
+    with open(detailed_results_file_name, 'w') as f:
         f.write(final_detailed_df.to_string())
 
     print(f"Tuning finished for {'classifiers' if CLF else 'SA models'}!")
