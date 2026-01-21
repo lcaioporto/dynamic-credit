@@ -84,7 +84,7 @@ class CreditSimulation():
             if self.od_experiment:
                 X_TRAIN_INITIAL_SIZE = 12
             else:
-                X_TRAIN_INITIAL_SIZE = 22
+                X_TRAIN_INITIAL_SIZE = 21
             Y_TRAIN_GAP = 1
         else:
             raise ValueError("Invalid y_gap value. It must be 0 or 4.")

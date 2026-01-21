@@ -32,15 +32,14 @@ if args.od_experiment:
 else:
     print("Running final experiment")
     OD_EXPERIMENT: bool = False
-
-# Verify possible GPU disponibility for the XGBoost
-try:
-    subprocess.check_output('nvidia-smi')
-    gpu_available = True
-    print(">> GPU detected. XGBoost will run on CUDA.")
-except Exception:
-    gpu_available = False
-    print(">> No GPU detected. XGBoost will run on CPU.")
+    # Verify possible GPU disponibility for the XGBoost
+    try:
+        subprocess.check_output('nvidia-smi')
+        gpu_available = True
+        print(">> GPU detected. XGBoost will run on CUDA.")
+    except Exception:
+        gpu_available = False
+        print(">> No GPU detected. XGBoost will run on CPU.")
 
 # Define the device
 xgb_device = 'cuda' if gpu_available else 'cpu'
@@ -68,10 +67,10 @@ SAMPLE: bool = False                      # If set to True, only part of the who
 TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
 if OD_EXPERIMENT:
-    START_DATE = pd.to_datetime('2012-08-01')
+    START_DATE = pd.to_datetime('2012-09-01')
     FINAL_DATE = pd.to_datetime('2014-05-01')
 else:
-    START_DATE = pd.to_datetime('2012-08-01')
+    START_DATE = pd.to_datetime('2012-09-01')
     FINAL_DATE = pd.to_datetime('2016-03-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
@@ -85,14 +84,12 @@ class CreditScoringPipeline():
             plot_survival_curve: bool = PLOT_SURVIVAL_CURVE,
             n_surv_func: int = N_SURV_FUNC, sample: bool = SAMPLE, term60: bool = TERM60
             ):
-        # Standard data
         self.models: list = models
         self.n_surv_func: int = n_surv_func
         self.input_path: str = input_path
         self.plot_survival_curve: bool = plot_survival_curve
         self.sample: bool = sample
         self.term60: bool = term60
-        # Default
         self.data: pd.DataFrame = None
 
     def presetting_data(self):
@@ -140,6 +137,13 @@ class CreditScoringPipeline():
         print(f"The last issued loan was registered on: {issue_d_censoring_date.date()}")
         last_pymnt_censoring_date = self.data['last_pymnt_d'].max()
         print(f"The last date captured by the database is (considering max of last_pymnt_d): {last_pymnt_censoring_date.date()}") # 2019-03
+        
+        # There is a list of 60 observations that present NaN values at all the following features in our experiments period:
+        # 'mo_sin_rcnt_tl', 'num_accts_ever_120_pd', 'num_actv_bc_tl', 'num_actv_rev_tl', 'num_bc_tl', 'num_il_tl', 'num_op_rev_tl', 'num_rev_tl_bal_gt_0',
+        # 'num_tl_30dpd', 'num_tl_90g_dpd_24m', 'num_tl_op_past_12m', 'tot_coll_amt', 'tot_cur_bal', 'tot_hi_cred_lim', 'total_il_high_credit_limit', 'total_rev_hi_lim'
+        # To avoid noisy data, these 60 will be removed
+        # And there is one unique outlier in which both 'mo_sin_rcnt_rev_tl_op' and 'mo_sin_rcnt_rev_tl_op' are NaN. It will also be removed.
+        self.data = self.data.dropna(subset=['num_accts_ever_120_pd', 'mo_sin_rcnt_rev_tl_op'])
 
     def parsing_data(self):
         '''
@@ -164,6 +168,11 @@ class CreditScoringPipeline():
         # More than 7 classes - use target encoder
         te_cat_feats = [col for col in categorical_features if len(self.data[col].unique()) > 7]
         te_cat_feats.remove('id')
+
+        print(f"Numeric featueres: {numeric_features}")
+        print(f"OHE categorical features: {ohe_cat_feats}")
+        print(f"TE categorical features: {te_cat_feats}")
+        print(f"Binary features: {binary_features}")
 
         return (numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
 

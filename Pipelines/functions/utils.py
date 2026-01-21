@@ -46,12 +46,42 @@ class Utils():
             - categorical features, divided on One Hot Encoding and Target Encoding depending on the number of classes;
             - binary features, which is just a passthrough.
         '''
-        numeric_transformer = Pipeline(
-            steps=[
-                ("imputer", SimpleImputer(strategy="median")),
-                ("scaler", StandardScaler()),
-            ]
-        )
+        event_time_feats = [
+            'mths_since_last_delinq',
+            'mths_since_last_record',
+            'mths_since_last_major_derog', 
+            'mths_since_recent_bc_dlq',
+            'mths_since_recent_revol_delinq', 
+            'mths_since_recent_inq'
+        ]
+        
+        history_time_feats = [
+            'num_tl_120dpd_2m',
+            'percent_bc_gt_75'
+        ]
+
+        standard_num_feats = [
+            f for f in num_feats 
+            if f not in event_time_feats and f not in history_time_feats
+        ]
+
+        # Fill with 1000 to indicate "Never Happened"
+        event_transformer = Pipeline(steps=[
+            ("imputer", SimpleImputer(strategy="constant", fill_value=1000, add_indicator=True)),
+            ("scaler", StandardScaler())
+        ])
+
+        # Fill with 0 to indicate "No History"
+        history_transformer = Pipeline(steps=[
+            ("imputer", SimpleImputer(strategy="constant", fill_value=0, add_indicator=True)),
+            ("scaler", StandardScaler())
+        ])
+
+        # Use the median for standard metrics
+        numeric_transformer = Pipeline(steps=[
+            ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
+            ("scaler", StandardScaler())
+        ])
 
         ohe_transformer = Pipeline(
             steps=[
@@ -68,7 +98,9 @@ class Utils():
 
         preprocessor = ColumnTransformer(
             transformers=[
-                ("num", numeric_transformer, num_feats),
+                ("num_event", event_transformer, event_time_feats),
+                ("num_hist", history_transformer, history_time_feats),
+                ("num_std", numeric_transformer, standard_num_feats),
                 ("ohe_cat", ohe_transformer, ohe_cat_feats),
                 ("te_cat", te_transformer, te_cat_feats),
                 ("bin", "passthrough", bin_feats),
