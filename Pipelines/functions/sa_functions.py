@@ -79,7 +79,7 @@ class SAModel():
         '''
         output_month = 8
         # Get the model output
-        model = pipeline.named_steps['sa']
+        model = pipeline.named_steps['model']
         X_transformed = pipeline.named_steps["preprocessor"].transform(X)
         train_pred_surv = model.predict_survival_function(X_transformed)
         if isinstance(model, CPHLifelinesWrapper):
@@ -103,7 +103,7 @@ class SAModel():
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
         '''
-        model = pipeline.named_steps['sa']
+        model = pipeline.named_steps['model']
         X_transformed = pipeline.named_steps["preprocessor"].transform(X)
         train_pred_surv = model.predict_survival_function(X_transformed)
         if isinstance(model, CPHLifelinesWrapper):
