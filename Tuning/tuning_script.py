@@ -466,8 +466,8 @@ for CLF in TYPES:
         ausc_custom_scorer = SAModel.ausc_custom_scorer
 
         sa_combinations = [
-            ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], punctual_custom_scorer),
-            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], punctual_custom_scorer),
+            ("cox_tuned", preprocessor, CPHLifelinesWrapper(), [cox_params], ausc_custom_scorer),
+            ("rsf_tuned", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), [rsf_params], ausc_custom_scorer),
         ]
 
         # Run random search
