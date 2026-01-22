@@ -171,13 +171,13 @@ else:
 # Ensure the output directory exist
 os.makedirs(f"{output_dir_root}", exist_ok=True)
 
-for CLF in TYPES:
-    if CLF:
+for is_clf in TYPES:
+    if is_clf:
         model_instance = ClfModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
     else:
         model_instance = SAModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
 
-    if CLF:
+    if is_clf:
         model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
     else:
         model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
@@ -192,7 +192,7 @@ for CLF in TYPES:
     X_test.drop('group', axis='columns', inplace=True)
 
     # Define the preprocessor
-    if CLF:
+    if is_clf:
         preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
     else:
         preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, [], binary_features)
@@ -233,7 +233,7 @@ for CLF in TYPES:
     punctual_custom_scorer = SAModel.punctual_custom_scorer
     ausc_custom_scorer = SAModel.ausc_custom_scorer
 
-    if CLF:
+    if is_clf:
         # Verify possible GPU disponibility
         try:
             subprocess.check_output('nvidia-smi')
@@ -299,7 +299,7 @@ for CLF in TYPES:
         rs_df['Model'] = title
         all_detailed_results.append(rs_df)
         
-        if CLF:
+        if is_clf:
             # Use the best estimator to predict in the test data
             y_hat_test = rs.best_estimator_.predict_proba(X_test)[:, 1]
             # Evaluate the performance of the best estimator using ROC AUC
@@ -324,7 +324,7 @@ for CLF in TYPES:
     print(f'Best params: {best_params}')
 
     # File names
-    type_label = "clf" if CLF else "sa"
+    type_label = "clf" if is_clf else "sa"
     val_label = "oot" if OOT else "oos"
     best_params_file_name = f'{output_dir_root}/best_params_{type_label}_{val_label}.txt'
     detailed_results_file_name = f'{output_dir_root}/detailed_results_{type_label}_{val_label}.txt'
@@ -344,5 +344,5 @@ for CLF in TYPES:
     with open(detailed_results_file_name, 'w') as f:
         f.write(final_detailed_df.to_string())
 
-    print(f"Tuning finished for {'classifiers' if CLF else 'SA models'}!")
+    print(f"Tuning finished for {'classifiers' if is_clf else 'SA models'}!")
     print("="*50)
