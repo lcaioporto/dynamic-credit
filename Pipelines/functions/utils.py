@@ -47,17 +47,17 @@ class Utils():
             - binary features, which is just a passthrough.
         '''
         event_time_feats = [
-            'mths_since_last_delinq',
-            'mths_since_last_record',
-            'mths_since_last_major_derog', 
-            'mths_since_recent_bc_dlq',
-            'mths_since_recent_revol_delinq', 
-            'mths_since_recent_inq'
+            'mths_since_last_delinq',         # The number of months since the borrower's last delinquency (49% of NaN)
+            'mths_since_last_record',         # The number of months since the last public record          (82% of NaN)
+            'mths_since_last_major_derog',    # Months since most recent 90-day or worse rating            (72% of NaN)
+            'mths_since_recent_bc_dlq',       # Months since most recent bankcard delinquency              (74% of NaN)
+            'mths_since_recent_revol_delinq', # Months since most recent revolving delinquency             (64% of NaN)
+            'mths_since_recent_inq'           # Months since most recent inquiry                           (10% of NaN)
         ]
         
         history_time_feats = [
-            'num_tl_120dpd_2m',
-            'percent_bc_gt_75'
+            'num_tl_120dpd_2m',               # Number of accounts currently 120 days past due (updated in past 2 months) (4% of NaN)
+            'percent_bc_gt_75'                # Percentage of all bankcard accounts > 75% of limit                        (1% of NaN)
         ]
 
         standard_num_feats = [
