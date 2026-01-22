@@ -10,7 +10,7 @@ import json
 
 class CreditSimulation():
     def __init__(
-            self, model: SAModel | ClfModel, sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
+            self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
             plot_surv_curve: bool = False, final_date: pd.Timestamp = pd.to_datetime('2018-11-01'), threshold_definition: int = 0,
             od_experiment: bool = False
         ) -> None:
@@ -20,7 +20,7 @@ class CreditSimulation():
         self.is_term60 = is_term60
         self.defaulter_harm_factor = defaulter_harm_factor
         self.model: SAModel | ClfModel = model
-        self.sa: bool = sa
+        self.is_sa: bool = is_sa
         self.threshold_definition: int = threshold_definition
         self.plot_surv_curve: bool = plot_surv_curve
         self.y_gap = y_gap
@@ -206,7 +206,7 @@ class CreditSimulation():
             # Fit the model
             print("Fitting model...")
             print(f'Number of observations in training: {self.model.X_train.shape[0]}')
-            if self.sa:
+            if self.is_sa:
                 n_defaulters_to_train = 0
                 for event, duration in self.model.y_train:
                     if event:
@@ -221,7 +221,7 @@ class CreditSimulation():
             print("Fitting finished!")
 
             # Choose technique to define the credit scores
-            if self.sa:
+            if self.is_sa:
                 if self.model.name == "RSF_AUSC" or self.model.name == "CPH_AUSC":
                     self.model.apply_ausc_output()
                 else:
@@ -334,7 +334,7 @@ class CreditSimulation():
             self.lst_model_profitability.append(model_profitability)
             self.lst_baseline_profitability.append(baseline_profitability)
 
-            if self.plot_surv_curve and self.sa and self.model.name != 'IPCRidge':
+            if self.plot_surv_curve and self.is_sa and self.model.name != 'IPCRidge':
                 if count == 0:
                     self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample()
                 elif self.y_train_date == self.final_date:
