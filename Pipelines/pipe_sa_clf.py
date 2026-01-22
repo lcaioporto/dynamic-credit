@@ -49,16 +49,16 @@ xgb_device = 'cuda' if gpu_available else 'cpu'
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 if OD_EXPERIMENT:
     MODELS = [
-    ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0),
-    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
+        ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0),
+        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
     ]
 else:
     MODELS = [
-        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=4.281332398719395, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
-        ("CPH", CPHLifelinesWrapper(penalizer=0.001, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.1, n_estimators=4900, learning_rate=0.0076, max_depth=3, gamma=0.2, colsample_bytree=0.8, min_child_weight=7, scale_pos_weight=3, random_state=42, n_jobs=-1, device=xgb_device), 1),
+        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=9.999999999999999e-05, tol=0.001, random_state=42, class_weight='balanced'), 1),
+        ("CPH", CPHLifelinesWrapper(penalizer=0.004641588833612777, l1_ratio=0.1), 0),
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
         ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
-        ]
+    ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
@@ -192,7 +192,7 @@ class CreditScoringPipeline():
             thresholds_to_test = [0]
         else:
             thresholds_to_test = [0, 1, 2, 3, 4] 
-        for model_name, model, clf in self.models:
+        for model_name, model, is_clf in self.models:
             for threshold_definition in thresholds_to_test:
                 # Print the model name
                 print('='*50)
@@ -200,7 +200,7 @@ class CreditScoringPipeline():
                 print(f'Model Name: {model_name}')
 
                 # Define the preprocessor pipeline
-                if clf:
+                if is_clf:
                     pipeline_preprocessor = Utils.set_preprocessor_pipeline(numeric_features, ohe_cat_feats, te_cat_feats, binary_features)
                 else:
                     # For SA models we ignore target encoder features due to the format of the y values (time, censoring indicator)
@@ -214,7 +214,7 @@ class CreditScoringPipeline():
                     ]
                 )
 
-                if clf:
+                if is_clf:
                     model_instance: ClfModel = ClfModel(model_name, pipeline, self.data)
                 else:
                     model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
@@ -226,7 +226,7 @@ class CreditScoringPipeline():
                 print(f"DEFAULTERS HARM: {DEFAULTER_HARM_FACTOR}")
                 credit_simulation_instance = CreditSimulation(
                     model=model_instance,
-                    sa=(not clf),
+                    is_sa=(not is_clf),
                     plot_surv_curve=self.plot_survival_curve,
                     threshold_definition=threshold_definition,
                     start_date=START_DATE,
