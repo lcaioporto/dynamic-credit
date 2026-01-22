@@ -55,7 +55,7 @@ if OD_EXPERIMENT:
 else:
     MODELS = [
         ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=9.999999999999999e-05, tol=0.001, random_state=42, class_weight='balanced'), 1),
-        ("CPH", CPHLifelinesWrapper(penalizer=0.004641588833612777, l1_ratio=0.1), 0),
+        ("CPH_AUSC", CPHLifelinesWrapper(penalizer=0.004641588833612777, l1_ratio=0.1), 0),
         ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
         ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
     ]
