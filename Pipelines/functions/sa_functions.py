@@ -167,7 +167,7 @@ class SAModel():
             y_train_true['status'] = y_train_true['status'].astype('category')
             self.y_train_true = np.array(y_train_true.to_records(index=False))
         else:
-            self.y_train_true = np.ravel(y_train[['label']])
+            self.y_train_true = y_train['label'].to_numpy()
 
         y_train['status'] = (
             (y_train['last_pymnt_d'] <= y_date-pd.DateOffset(months=4)) & (y_train['label'] == 1)

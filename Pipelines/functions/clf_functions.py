@@ -80,7 +80,7 @@ class ClfModel():
 
         # Initialize y_train
         y_train = X_train.copy()
-        self.y_train_true = np.ravel(y_train[['label']])
+        self.y_train_true = y_train['label'].to_numpy()
 
         # Get information of the X_train
         self.train_ids = X_train['id'].to_numpy()

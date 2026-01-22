@@ -169,7 +169,7 @@ class CreditScoringPipeline():
         te_cat_feats = [col for col in categorical_features if len(self.data[col].unique()) > 7]
         te_cat_feats.remove('id')
 
-        print(f"Numeric featueres: {numeric_features}")
+        print(f"Numeric features: {numeric_features}")
         print(f"OHE categorical features: {ohe_cat_feats}")
         print(f"TE categorical features: {te_cat_feats}")
         print(f"Binary features: {binary_features}")
