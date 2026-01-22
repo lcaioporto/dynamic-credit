@@ -71,16 +71,28 @@ class SAModel():
 
     @staticmethod
     def punctual_custom_scorer(
-            pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
+            pipeline, X: pd.DataFrame, y_true: np.ndarray
             ) -> float:
         '''
         Define a custom scorer to evaluate the model performance. The score is defined as one minus the probability
         given by the survival curve on month 8.
         '''
         output_month = 8
+
+        if hasattr(pipeline, "estimator_") and hasattr(pipeline, "feature_columns"):
+            # It is the TimeCensoredSurvivalWrapper
+            real_pipeline = pipeline.estimator_
+            # We must filter columns manually because the wrapper's predict() usually does this,
+            # but here we are bypassing the wrapper to access steps directly.
+            X_input = X[pipeline.feature_columns].copy()
+        else:
+            # It is a standard Pipeline (OOS)
+            real_pipeline = pipeline
+            X_input = X
+        
         # Get the model output
-        model = pipeline.named_steps['model']
-        X_transformed = pipeline.named_steps["preprocessor"].transform(X)
+        model = real_pipeline.named_steps['model']
+        X_transformed = real_pipeline.named_steps["preprocessor"].transform(X_input)
         train_pred_surv = model.predict_survival_function(X_transformed)
         if isinstance(model, CPHLifelinesWrapper):
             probs = 1 - train_pred_surv.iloc[output_month].to_numpy()
@@ -95,7 +107,7 @@ class SAModel():
     
     @staticmethod
     def ausc_custom_scorer(
-        pipeline: Pipeline, X: pd.DataFrame, y_true: np.ndarray
+        pipeline, X: pd.DataFrame, y_true: np.ndarray
     ) -> float:
         '''
         Get a list of values that indicate the observations probability of becoming
@@ -103,8 +115,19 @@ class SAModel():
             - 1 indicates a defaulter,
             - 0 indicates a non-defaulter.
         '''
-        model = pipeline.named_steps['model']
-        X_transformed = pipeline.named_steps["preprocessor"].transform(X)
+
+        if hasattr(pipeline, "estimator_") and hasattr(pipeline, "feature_columns"):
+            # It is the TimeCensoredSurvivalWrapper (OOT)
+            real_pipeline = pipeline.estimator_
+            # Filter X to keep only model features (removing metadata like issue_d, label, etc.)
+            X_input = X[pipeline.feature_columns].copy()
+        else:
+            # It is a standard Pipeline (OOS)
+            real_pipeline = pipeline
+            X_input = X
+        
+        model = real_pipeline.named_steps['model']
+        X_transformed = real_pipeline.named_steps["preprocessor"].transform(X_input)
         train_pred_surv = model.predict_survival_function(X_transformed)
         if isinstance(model, CPHLifelinesWrapper):
             train_probs = np.trapz(

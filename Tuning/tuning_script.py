@@ -6,7 +6,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import cross_val_score, RandomizedSearchCV
+from sklearn.model_selection import RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.model_selection import KFold
 import scipy.stats as stats
@@ -17,6 +17,7 @@ from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
+from OOTWrappers import TimeCensoredClassifierWrapper, TimeCensoredSurvivalWrapper
 from scipy.stats import uniform, randint, loguniform
 from Pipelines.functions.utils import Utils
 import subprocess
@@ -41,7 +42,7 @@ N_JOBS = -1    # Parallellism
 N_ITER = 100
 
 # Without features: grade, sub_grade and installment
-TRAIN_TEST_COLUMNS = [
+MODEL_FEATURES = [
     'acc_now_delinq', 'acc_open_past_24mths',
     'annual_inc', 'avg_cur_bal',
     'bc_open_to_buy', 'bc_util', 'delinq_2yrs', 'delinq_amnt', 'dti',
@@ -64,7 +65,8 @@ TRAIN_TEST_COLUMNS = [
     'f_initial_list_status', 'loan_amnt/annual_inc'
     ]
 
-TRAIN_TEST_COLUMNS.append("group")
+META_COLUMNS = ['issue_d', 'last_pymnt_d', 'label', 'profit', 'group']
+FULL_COLUMNS = list(set(MODEL_FEATURES + META_COLUMNS))
 
 print("Importing data...")
 # Read data
@@ -159,7 +161,7 @@ print("Data sucessfully preprocessed!")
 # Define train and test dates inside the validation period
 X_train_start_date = pd.to_datetime('2012-09-01')
 X_train_end_date = pd.to_datetime('2014-04-01')
-y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date - in pratice, ignored because only the true labels are used (making OOT and OOS comparision fairer)
+y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date
 test_date = y_train_date
 
 # Define the output directory
@@ -171,11 +173,20 @@ else:
 # Ensure the output directory exist
 os.makedirs(f"{output_dir_root}", exist_ok=True)
 
+# Prepare data for the loop - filter it within the validation period
+mask_cv_period = (data['issue_d'] >= X_train_start_date) & (data['issue_d'] <= X_train_end_date)
+data_cv = data.loc[mask_cv_period, FULL_COLUMNS].copy()
+
+# Extract static elements for the 'fit' call
+X_cv = data_cv                            # Contains everything
+y_cv_static = data_cv['label'].to_numpy() # Only for scoring against ground truth for the classifiers
+groups_cv = data_cv['group'].to_numpy()
+
 for is_clf in TYPES:
     if is_clf:
-        model_instance = ClfModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
+        model_instance = ClfModel(name="", pipeline=None, data=data, train_test_columns=MODEL_FEATURES)
     else:
-        model_instance = SAModel(name="", pipeline=None, data=data, train_test_columns=TRAIN_TEST_COLUMNS)
+        model_instance = SAModel(name="", pipeline=None, data=data, train_test_columns=MODEL_FEATURES)
 
     if is_clf:
         model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
@@ -183,13 +194,9 @@ for is_clf in TYPES:
         model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
     
     model_instance.set_test_data(test_date)
-    X_train, y_train = model_instance.X_train, model_instance.y_train_true
+    # y_train_censored contains information censured by y_date
+    X_train, y_train_censored = model_instance.X_train, model_instance.y_train
     X_test, y_test = model_instance.X_test, model_instance.y_test
-
-    # Define groups_train and remove it from the training data
-    groups_train = X_train['group']
-    X_train.drop('group', axis='columns', inplace=True)
-    X_test.drop('group', axis='columns', inplace=True)
 
     # Define the preprocessor
     if is_clf:
@@ -263,13 +270,45 @@ for is_clf in TYPES:
 
     for title, preprocess, model, params, scorer in combinations:
         # Define the pipeline
-        pipeline = Pipeline(
+        base_pipeline = Pipeline(
             steps=[
                 ("preprocessor", preprocessor),
                 ("model", model),
             ]
         )
         
+        if OOT:
+            if is_clf:
+                final_estimator = TimeCensoredClassifierWrapper(
+                    base_estimator=base_pipeline,
+                    feature_columns=MODEL_FEATURES,
+                    is_term60=False
+                )
+            else:
+                final_estimator = TimeCensoredSurvivalWrapper(
+                    base_estimator=base_pipeline,
+                    feature_columns=MODEL_FEATURES,
+                    is_term60=False
+                )
+            new_params = {f"base_estimator__{k}": v for k, v in params.items()}
+
+            # X_cv contains information of all features necessary to define the sample weights and the censured labels within the wrappers
+            if is_clf:
+                X_fit, y_fit = X_cv, y_cv_static
+            else:
+                # We need to take the y_fit from within the model_instace for the SA models due to its specific format
+                # Here, the y cannot be a simple list
+                X_fit, y_fit = X_cv, model_instance.y_train_true
+
+        else: # OOS logic
+            final_estimator = base_pipeline
+            new_params = params
+            # X_train contains only the features ready to train
+            # y_train_censored contains information censured by y_date (2014-05-01)
+            X_fit, y_fit = X_train, y_train_censored
+
+            weights_fit = model_instance.sample_weights.loc[X_train.index].to_numpy()
+
         # Properly define the number of jobs for each model
         if (title == "XGB" and gpu_available) or (title == "CPH") or (title == "RSF"):
             cv_n_jobs = 1
@@ -278,8 +317,8 @@ for is_clf in TYPES:
             cv_n_jobs = N_JOBS
 
         rs = RandomizedSearchCV(
-            pipeline,
-            param_distributions=params,
+            final_estimator,
+            param_distributions=new_params,
             n_iter=N_ITER,
             scoring=scorer,
             cv=cv_strategy,
@@ -290,9 +329,10 @@ for is_clf in TYPES:
         # Fit the random search
         print(f"Fitting RS for {title}...")
         if OOT:
-            rs.fit(X_train, y_train, groups=groups_train)
+            rs.fit(X_fit, y_fit, groups=groups_cv)
         else:
-            rs.fit(X_train, y_train)
+            rs.fit(X_fit, y_fit, model__sample_weight=weights_fit)
+        
         print("Fitting finished!")
 
         rs_df = pd.DataFrame(rs.cv_results_)
