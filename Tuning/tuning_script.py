@@ -9,7 +9,6 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.model_selection import KFold
-import scipy.stats as stats
 import sys
 sys.path.append('.')
 from Pipelines.functions.clf_functions import ClfModel
@@ -18,7 +17,7 @@ from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 from OOTWrappers import TimeCensoredClassifierWrapper, TimeCensoredSurvivalWrapper
-from scipy.stats import uniform, randint, loguniform
+from scipy.stats import randint
 from Pipelines.functions.utils import Utils
 import subprocess
 
