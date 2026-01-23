@@ -217,7 +217,7 @@ for is_clf in TYPES:
         "model__min_child_weight": randint(1, 10)
     }
     cph_params = {
-        'model__penalizer': list(np.logspace(-3, 3, 10)),
+        'model__penalizer': list(np.logspace(-2, 3, 10)),
         'model__l1_ratio': list(np.linspace(0.1, 0.9, 10))
     }
     n_features = X_train.shape[1]
