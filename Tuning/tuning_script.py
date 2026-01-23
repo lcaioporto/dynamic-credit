@@ -61,7 +61,7 @@ MODEL_FEATURES = [
     'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
     'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
     'purpose', 'home_ownership', 'title',
-    'f_initial_list_status', 'loan_amnt/annual_inc'
+    'f_initial_list_status'
     ]
 
 META_COLUMNS = ['issue_d', 'last_pymnt_d', 'label', 'profit', 'group']
@@ -75,12 +75,9 @@ if SAMPLE: data = data.sample(frac=0.01, random_state=42)
 print("Data successfully imported!")
 
 print("Processing data...")
+
+# Dropping useless column 'verification_status'
 data.drop(columns=['verification_status'], inplace=True)
-data['loan_amnt/annual_inc'] = np.where(
-    data['annual_inc'] != 0,
-    data['loan_amnt']/data['annual_inc'],
-    999999
-)
 
 # Adapt date format - Transform to pandas datetime type
 data['issue_d'] = pd.to_datetime(data['issue_d'], format='%b-%Y')
@@ -88,7 +85,6 @@ data['last_pymnt_d'] = pd.to_datetime(data['last_pymnt_d'], format='%b-%Y')
 
 # Select just terms of 36 months
 data = data[data["term60"] == 0]
-# data = data.drop(columns = ["term60", 'fico_range_low', 'num_rev_tl_bal_gt_0', 'open_acc', 'tot_hi_cred_lim']) # Use this in case of removing high-correlated features
 data = data.drop(columns = ["term60"])
 
 data['title'] = data['title'].str.strip().str.lower()

@@ -101,15 +101,8 @@ class CreditScoringPipeline():
         self.data = pd.read_parquet(self.input_path) # 1076751 non-defaulters (label=0), 266246 defaulters (label=1)
         if self.sample: self.data = self.data.sample(frac=0.01, random_state=42)
 
-        # Dropping useless columns
+        # Dropping useless column 'verification_status'
         self.data.drop(columns=['verification_status'], inplace=True)
-
-        # New feature: loan_amnt/annual_inc
-        self.data['loan_amnt/annual_inc'] = np.where(
-            self.data['annual_inc'] != 0,
-            self.data['loan_amnt']/self.data['annual_inc'],
-            999999
-        )
 
         # Convert to pandas date type
         self.data['issue_d'] = pd.to_datetime(self.data['issue_d'], format='%b-%Y')

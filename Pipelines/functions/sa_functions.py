@@ -25,7 +25,7 @@ TRAIN_TEST_COLUMNS = [
     'total_acc', 'total_bal_ex_mort', 'total_bc_limit',
     'total_il_high_credit_limit', 'total_rev_hi_lim', 'addr_state',
     'purpose', 'home_ownership', 'title',
-    'f_initial_list_status', 'loan_amnt/annual_inc'
+    'f_initial_list_status'
     ]
 
 class SAModel():
