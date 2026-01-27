@@ -56,8 +56,10 @@ class Utils():
         ]
         
         history_time_feats = [
-            'num_tl_120dpd_2m',               # Number of accounts currently 120 days past due (updated in past 2 months) (4% of NaN)
-            'percent_bc_gt_75'                # Percentage of all bankcard accounts > 75% of limit                        (1% of NaN)
+            'emp_length',                     # Employment length in years. Possible values are between 0 and 10 where 0 means less than one year and 10 means ten or more years. (6% of NaN)
+            'num_tl_120dpd_2m',               # Number of accounts currently 120 days past due (updated in past 2 months)                                                         (4% of NaN)
+            'mo_sin_old_il_acct',             # Months since oldest bank installment account opened                                                                               (4% of NaN)
+            'percent_bc_gt_75'                # Percentage of all bankcard accounts > 75% of limit                                                                                (1% of NaN)
         ]
 
         standard_num_feats = [
@@ -65,9 +67,11 @@ class Utils():
             if f not in event_time_feats and f not in history_time_feats
         ]
 
-        # Fill with 1000 to indicate "Never Happened"
+        # Fill with a relatively high value to indicate "Never Happened"
+        def custom_max_imputer(arr):
+            return np.max(arr)*1.5
         event_transformer = Pipeline(steps=[
-            ("imputer", SimpleImputer(strategy="constant", fill_value=1000, add_indicator=True)),
+            ("imputer", SimpleImputer(strategy=custom_max_imputer, add_indicator=True)),
             ("scaler", StandardScaler())
         ])
 
