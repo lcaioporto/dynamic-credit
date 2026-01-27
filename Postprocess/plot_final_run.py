@@ -12,9 +12,9 @@ import os
 # Load data from the four JSON files
 thresholds = ['t0', 't1', 't2', 't3', 't4']
 data = {}
-models_dirs = ["LR", "CPH", "XGB", "RSF_AUSC"]
-models_names = ["LR", "CPH", "XGB", "RSF_AUSC"]
-models_fig_name = ["LR", "CPH", "XGB", "RSF_AUSC"]
+models_dirs = ["LR", "CPH", "XGB", "RSF"]
+models_names = ["LR", "CPH", "XGB", "RSF"]
+models_fig_name = ["LR", "CPH", "XGB", "RSF"]
 features = ["model_monthly_profits", "model_cumulative_profits", "model_profitability_values", "acceptance_rate_values", "ROC_AUC_values"]
 baseline_features = ["baseline_monthly_profits", "baseline_cumulative_profits", "baseline_profitability_values", "", ""]
 feature_y_axis_label = ["Monthly Profit", "Cumulative Profit", "Profitability", "Acceptance Rate", "ROC AUC"]

@@ -32,9 +32,9 @@ xgb_device = 'cuda' if gpu_available else 'cpu'
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
 MODELS = [
     ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
-    ("CPH_AUSC", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
+    ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
     ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
-    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
+    ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
 ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
