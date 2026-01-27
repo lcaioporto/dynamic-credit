@@ -292,9 +292,9 @@ class Utils():
         '''
         Print information for the user to visualize the classifier model iteration.
         '''
-        print("_________________________________________________________________________")
+        print("_"*50)
         print(f'X_train: {X_train_start_date.date()} to {X_train_end_date.date()}\nY_train: {Y_train_date.date()}\nTest_date: {test_date.date()}')
-        print("_________________________________________________________________________")
+        print("_"*50)
         self.x_labels.append(
                 f'X: {X_train_start_date.month + 12 * (X_train_start_date.year % start_year - 1)}-'
                 f'{X_train_end_date.month + 12 * (X_train_end_date.year % start_year - 1)}\n'

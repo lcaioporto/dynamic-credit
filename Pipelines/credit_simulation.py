@@ -303,7 +303,7 @@ class CreditSimulation():
             self.lst_model_profitability.append(model_profitability)
             self.lst_baseline_profitability.append(baseline_profitability)
 
-            if self.plot_surv_curve and self.is_sa and self.model.name != 'IPCRidge':
+            if self.plot_surv_curve and self.is_sa:
                 if count == 0:
                     self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample()
                 elif self.y_train_date == self.final_date:
