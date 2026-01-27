@@ -39,14 +39,12 @@ class SAModel():
     """
     def __init__(
             self, name: str, pipeline: Pipeline, data: pd.DataFrame,
-            output_month: int = 8, train_test_columns: list = TRAIN_TEST_COLUMNS,
-            n_surv_func: int = 500
+            train_test_columns: list = TRAIN_TEST_COLUMNS, n_surv_func: int = 500
             ) -> None:
         # Standard data
         self.name: str = name
         self.data: pd.DataFrame = data
         self.pipeline: Pipeline = pipeline
-        self.output_month: int = output_month
         self.train_test_columns: list = train_test_columns
         self.n_surv_func: int = n_surv_func
         # Training data
@@ -68,42 +66,6 @@ class SAModel():
         self.test_ids: pd.Series = None
         self.test_ir: pd.Series = None
         self.test_loan_amnt = None
-
-    @staticmethod
-    def punctual_custom_scorer(
-            pipeline, X: pd.DataFrame, y_true: np.ndarray
-            ) -> float:
-        '''
-        Define a custom scorer to evaluate the model performance. The score is defined as one minus the probability
-        given by the survival curve on month 8.
-        '''
-        output_month = 8
-
-        if hasattr(pipeline, "estimator_") and hasattr(pipeline, "feature_columns"):
-            # It is the TimeCensoredSurvivalWrapper
-            real_pipeline = pipeline.estimator_
-            # We must filter columns manually because the wrapper's predict() usually does this,
-            # but here we are bypassing the wrapper to access steps directly.
-            X_input = X[pipeline.feature_columns].copy()
-        else:
-            # It is a standard Pipeline (OOS)
-            real_pipeline = pipeline
-            X_input = X
-        
-        # Get the model output
-        model = real_pipeline.named_steps['model']
-        X_transformed = real_pipeline.named_steps["preprocessor"].transform(X_input)
-        train_pred_surv = model.predict_survival_function(X_transformed)
-        if isinstance(model, CPHLifelinesWrapper):
-            probs = 1 - train_pred_surv.iloc[output_month].to_numpy()
-        else:
-            probs = 1 - train_pred_surv[:, output_month]
-        y_pred = Utils.min_max_normalization(probs)
-        # Get the true values
-        y_true = np.where(y_true['status'], 1, 0)
-        # Calculate the score using the output and y_true
-        score = roc_auc_score(y_true, y_pred)
-        return score
     
     @staticmethod
     def ausc_custom_scorer(
@@ -317,43 +279,6 @@ class SAModel():
         x_func = np.array([q.x for q in pred_surv[:self.n_surv_func,]])
         y_func = np.array([q.y for q in pred_surv[:self.n_surv_func,]])
         return (x_func, y_func)
-
-    def apply_punctual_output(self) -> None:
-        '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the model. It's a number between 0 and 1, where
-            - 1 indicates a defaulter,
-            - 0 indicates a non-defaulter.
-        OBS.: In the survival function returned by the method "predict_survival_function",
-        each value indicates the probability of the person being alive (non-defaulter) at the corresponding time.
-        So when we get the output, we calculate (1 - prob) to get
-            - 1 for defaulter and
-            - 0 for non-defaulter.
-        Besides that, we choose the output to be the prob in the output_month (class attribute with 8 as the standard value).
-        '''
-        if self.X_train is None or self.X_test is None:
-            raise ValueError('Train or test data is not set yet.')
-
-        # Training data
-        model = self.pipeline.named_steps['model']
-        X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
-        train_pred_surv = model.predict_survival_function(X_train_transformed)
-        if isinstance(model, CPHLifelinesWrapper):
-            train_probs = 1 - train_pred_surv.iloc[self.output_month].to_numpy()
-        else:
-            train_probs = 1 - train_pred_surv[:, self.output_month]
-        self.y_train_scores = Utils.min_max_normalization(train_probs)
-        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
-
-        # Testing data
-        X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
-        test_pred_surv = model.predict_survival_function(X_test_transformed)
-
-        if isinstance(model, CPHLifelinesWrapper):
-            test_probs = 1 - test_pred_surv.iloc[self.output_month].to_numpy()
-        else:
-            test_probs = 1 - test_pred_surv[:, self.output_month]
-        self.y_test_scores = Utils.min_max_normalization(test_probs)
 
     def apply_ausc_output(self) -> None:
         '''

@@ -12,53 +12,30 @@ from xgboost import XGBClassifier
 import time
 from credit_simulation import CreditSimulation
 import numpy as np
-import argparse
 import subprocess
 
-parser = argparse.ArgumentParser()
+print("Running final experiment")
 
-# Including the od (output definition) flag - if set, restricts the experiment time window and focus only on performance evaluation with ROC AUC
-# This is used to run the experiment to select the best approach to the RSF output definition 
-parser.add_argument(
-    '--od',
-    dest='od_experiment',
-    action='store_true',
-    help='If present, run the output-definition (point vs AUC) experiment.'
-)
-args = parser.parse_args()
-if args.od_experiment:
-    print("Running output-definition experiment")
-    OD_EXPERIMENT: bool = True
-else:
-    print("Running final experiment")
-    OD_EXPERIMENT: bool = False
-    # Verify possible GPU disponibility for the XGBoost
-    try:
-        subprocess.check_output('nvidia-smi')
-        gpu_available = True
-        print(">> GPU detected. XGBoost will run on CUDA.")
-    except Exception:
-        gpu_available = False
-        print(">> No GPU detected. XGBoost will run on CPU.")
+# Verify possible GPU disponibility for the XGBoost
+try:
+    subprocess.check_output('nvidia-smi')
+    gpu_available = True
+    print(">> GPU detected. XGBoost will run on CUDA.")
+except Exception:
+    gpu_available = False
+    print(">> No GPU detected. XGBoost will run on CPU.")
 
 # Define the device
 xgb_device = 'cuda' if gpu_available else 'cpu'
 
-# On the OD Experiment only the two RSF approaches are tested
-# All hyper-parameters were defined according the results given by the tuning script
+# All hyper-parameters were defined according to the results given by the tuning script
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
-if OD_EXPERIMENT:
-    MODELS = [
-        ("RSF_punctual", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0),
-        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
-    ]
-else:
-    MODELS = [
-        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
-        ("CPH_AUSC", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
-        ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
-    ]
+MODELS = [
+    ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
+    ("CPH_AUSC", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
+    ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
+    ("RSF_AUSC", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=400, mtry=9, min_node_size=18, max_depth=14, seed=42, n_jobs=-1), 0)
+]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
@@ -66,12 +43,8 @@ N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE
 SAMPLE: bool = False                      # If set to True, only part of the whole data will be used - useful to make fast tests
 TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
-if OD_EXPERIMENT:
-    START_DATE = pd.to_datetime('2012-09-01')
-    FINAL_DATE = pd.to_datetime('2014-05-01')
-else:
-    START_DATE = pd.to_datetime('2012-09-01')
-    FINAL_DATE = pd.to_datetime('2016-03-01')
+START_DATE = pd.to_datetime('2012-09-01')
+FINAL_DATE = pd.to_datetime('2016-03-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
@@ -181,10 +154,7 @@ class CreditScoringPipeline():
         #   2 - Betas method to maximize profit
         #   3 - FPR=FNP method
         #   4 - Betas method to maximize profitability
-        if OD_EXPERIMENT:
-            thresholds_to_test = [0]
-        else:
-            thresholds_to_test = [0, 1, 2, 3, 4] 
+        thresholds_to_test = [0, 1, 2, 3, 4] 
         for model_name, model, is_clf in self.models:
             for threshold_definition in thresholds_to_test:
                 # Print the model name
@@ -212,10 +182,7 @@ class CreditScoringPipeline():
                 else:
                     model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
                 
-                if not OD_EXPERIMENT:
-                    print(f"THRESHOLD DEFINITION: {threshold_definition}")
-                else:
-                    print(f"PRELIMINARY EXPERIMENT")
+                print(f"THRESHOLD DEFINITION: {threshold_definition}")
                 print(f"DEFAULTERS HARM: {DEFAULTER_HARM_FACTOR}")
                 credit_simulation_instance = CreditSimulation(
                     model=model_instance,
@@ -228,7 +195,6 @@ class CreditScoringPipeline():
                     is_sample=self.sample,
                     is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
-                    od_experiment=OD_EXPERIMENT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

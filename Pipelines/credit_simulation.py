@@ -6,16 +6,13 @@ from Pipelines.functions.clf_functions import ClfModel
 from sklearn.metrics import roc_auc_score
 from itertools import accumulate, zip_longest
 import os
-import json
 
 class CreditSimulation():
     def __init__(
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
-            plot_surv_curve: bool = False, final_date: pd.Timestamp = pd.to_datetime('2018-11-01'), threshold_definition: int = 0,
-            od_experiment: bool = False
+            final_date: pd.Timestamp, plot_surv_curve: bool = False, threshold_definition: int = 0
         ) -> None:
         # Standard data
-        self.od_experiment = od_experiment
         self.is_sample = is_sample
         self.is_term60 = is_term60
         self.defaulter_harm_factor = defaulter_harm_factor
@@ -33,8 +30,6 @@ class CreditSimulation():
         self.start_date: pd.Timestamp = start_date
         self.start_year: pd.Timestamp = None
         self.start_month: pd.Timestamp = None
-        # self.test_gap is the number of months between the end train date and the date in which the test will be made
-        self.test_gap: int = None
         # Lists
         # List of the model ROC AUC performance in each iteration
         self.AUC_list: list = []
@@ -61,10 +56,7 @@ class CreditSimulation():
         self.surv_y1: np.ndarray = np.array([])
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
-        if self.od_experiment:
-            self.output_dir_root = f'Postprocess/od_experiment_out/{self.model.name}'
-        else:
-            self.output_dir_root = f'Postprocess/final_run_out/{self.model.name}/t{threshold_definition}'
+        self.output_dir_root = f'Postprocess/final_run_out/{self.model.name}/t{threshold_definition}'
         # Ensure the directories exist
         os.makedirs(f"{self.output_dir_root}", exist_ok=True)
 
@@ -74,30 +66,19 @@ class CreditSimulation():
         '''
         self.X_train_start_date = self.start_date
 
-        if self.y_gap == 4:
-            if self.od_experiment:
-                X_TRAIN_INITIAL_SIZE = 8
-            else:
-                X_TRAIN_INITIAL_SIZE = 32
-            Y_TRAIN_GAP = 4
-        elif self.y_gap == 1:
-            if self.od_experiment:
-                X_TRAIN_INITIAL_SIZE = 12
-            else:
-                X_TRAIN_INITIAL_SIZE = 21
-            Y_TRAIN_GAP = 1
-        else:
-            raise ValueError("Invalid y_gap value. It must be 0 or 4.")
+        # X_TRAIN_INITIAL_SIZE is the minimum value to start the final experiment
+        # The idea is to include the data used to define the hyperparameters in the training
+        # and test in the following month 
+        # Then, the process keeps continuously moving one month to the future - include more one to the train and testing in the following
+        # It is 21 to include initially '2012-09-01' to '2014-05-01' in train and test in '2014-06-01'
+        X_TRAIN_INITIAL_SIZE = 21
+        Y_TRAIN_GAP = self.y_gap
+        if Y_TRAIN_GAP not in [1, 4]:
+            raise ValueError("Invalid y_gap value. It must be either 1 or 4.")
 
         self.X_train_end_date = self.X_train_start_date + pd.DateOffset(months=X_TRAIN_INITIAL_SIZE-1)
 
         print(f"X_TRAIN_INITIAL_SIZE: {X_TRAIN_INITIAL_SIZE}, Y_TRAIN_GAP: {Y_TRAIN_GAP}")
-        # Test gap zero means that we are testing exactly on the current date 
-        # It is important to note this only makes sense because Y_TRAIN_GAP = 1
-        # Consequently, the data to be used on the test simulates the new applicants of the current month,
-        # and we use data from until the last month to train our model and apply them to the new applicants to select who
-        # to approve and who to reject
-        self.test_gap = 0
         self.y_train_date = self.X_train_end_date + pd.DateOffset(months=Y_TRAIN_GAP)
 
         # String auxiliars to print running state
@@ -186,14 +167,14 @@ class CreditSimulation():
 
         # Calculate the total number of iterations to inform the user the simulation execution progress
         n_months_total = (self.final_date.to_period("M") - self.y_train_date.to_period("M")).n
-        N_ITERATIONS = max(0, n_months_total + 1 - (self.test_gap))
+        N_ITERATIONS = max(0, n_months_total + 1)
 
-        while (self.y_train_date + pd.DateOffset(months=self.test_gap+1)) <= self.final_date:
+        while (self.y_train_date + pd.DateOffset(months=1)) <= self.final_date:
             # Set the limits for training and testing data
             if count > 0:
                 self.y_train_date += pd.DateOffset(months=1)
                 self.X_train_end_date += pd.DateOffset(months=1)
-            test_date = self.y_train_date + pd.DateOffset(months=self.test_gap)
+            test_date = self.y_train_date
 
             # Visualize dates
             self.utils.print_dates(self.X_train_start_date, self.X_train_end_date, self.y_train_date, test_date, self.start_year)
@@ -222,23 +203,11 @@ class CreditSimulation():
 
             # Choose technique to define the credit scores
             if self.is_sa:
-                if self.model.name == "RSF_AUSC" or self.model.name == "CPH_AUSC":
-                    self.model.apply_ausc_output()
-                else:
-                    self.model.apply_punctual_output()
+                self.model.apply_ausc_output()
             else:
                 self.model.apply_output()
 
             self.AUC_list.append(roc_auc_score(self.model.y_test_true, self.model.y_test_scores))
-
-            # If we are working on the output definition experiment, it is not necessary to consider any threshold-related topic
-            # It means that we do not need to calculate the threshold and neither apply the credit policy
-            # In this case, we simply fit the model, obtain the credit scores and then jump to the next iteration
-            if self.od_experiment:
-                count += 1
-                print(f'Progress: {count}/{N_ITERATIONS}')
-                print(f'ROC AUC: {self.AUC_list[-1]}')
-                continue
             
             # To define the threshold, only loans certainly already fully observed - ended loans (X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)) - are considered
             if self.model.y_train_scores_ended_loans.size == 0:
@@ -343,14 +312,4 @@ class CreditSimulation():
             count += 1
             print(f'Progress: {count}/{N_ITERATIONS}')
 
-        if self.od_experiment:
-            print(f'\nROC AUC list:\n{self.AUC_list}\n')
-            with open(f"{self.output_dir_root}/{self.model.name}_ROC_AUC_values.json", 'w') as f:
-                json.dump(
-                    {
-                        'ROC_AUC_values': self.AUC_list
-                    },
-                    f
-                )
-        else:
-            self.save_results()
+        self.save_results()

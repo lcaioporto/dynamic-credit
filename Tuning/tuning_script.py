@@ -232,7 +232,6 @@ for is_clf in TYPES:
 
     # Scorers
     roc_auc_scorer = 'roc_auc'
-    punctual_custom_scorer = SAModel.punctual_custom_scorer
     ausc_custom_scorer = SAModel.ausc_custom_scorer
 
     if is_clf:
