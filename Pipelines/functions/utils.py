@@ -303,7 +303,7 @@ class Utils():
                 )
 
     @staticmethod
-    def find_fpr_fnr_equal_threshold(y_true, y_scores, num_thresholds=200):
+    def find_fpr_fnr_equal_threshold(y_true, y_scores):
         """
         Find the threshold at which the false positive rate (FPR) and false negative rate (FNR)
         are equal (or as close as possible).
@@ -314,9 +314,6 @@ class Utils():
             The binary labels (0 or 1), where 1 = "bad" and 0 = "good".
         y_scores : np.ndarray
             The predicted scores or probabilities for the positive class.
-        num_thresholds : int, optional
-            The number of thresholds to consider between 0 and 1 (inclusive).
-
         Returns
         -------
         float
@@ -332,10 +329,6 @@ class Utils():
 
         best_threshold = None
         min_diff = float('inf')
-
-        # Calculate total positives and negatives
-        total_positives = np.sum(y_true == 1)
-        total_negatives = np.sum(y_true == 0)
 
         for thr in thresholds:
             # Predictions based on the threshold
