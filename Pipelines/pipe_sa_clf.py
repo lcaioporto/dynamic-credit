@@ -50,6 +50,7 @@ FINAL_DATE = pd.to_datetime('2016-03-01')
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
 # data to the models (censored data) and evaluate if SA methods could benefit from it
 Y_GAP = 1
+TOP_X_PERCENT = 0.3
 
 class CreditScoringPipeline():
     def __init__(
@@ -195,6 +196,7 @@ class CreditScoringPipeline():
                     is_sample=self.sample,
                     is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
+                    top_x_percent=TOP_X_PERCENT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

@@ -10,10 +10,11 @@ import os
 class CreditSimulation():
     def __init__(
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
-            final_date: pd.Timestamp, plot_surv_curve: bool = False, threshold_definition: int = 0
+            final_date: pd.Timestamp, plot_surv_curve: bool = False, threshold_definition: int = 0, top_x_percent: float = None
         ) -> None:
         # Standard data
         self.is_sample = is_sample
+        self.top_x_percent = top_x_percent
         self.is_term60 = is_term60
         self.defaulter_harm_factor = defaulter_harm_factor
         self.model: SAModel | ClfModel = model
@@ -268,6 +269,12 @@ class CreditSimulation():
             else:
                 raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")
 
+            if self.top_x_percent is not None:
+                # Since lower scores indicate lower risk (pred_prob <= threshold is accepted),
+                # the top X% of loans correspond to the lowest Xth percentile of scores.
+                threshold = np.percentile(self.model.y_test_scores, self.top_x_percent * 100)
+                print(f'Overriding threshold to strictly accept the top {self.top_x_percent * 100}% of test loans.')
+            
             print(f'Selected threshold: {threshold:.4f}')
             print(f'Ratio of samples below the threshold in train {np.mean(self.model.y_train_scores_ended_loans < threshold):.4f}')
             print(f'Ratio of samples below the threshold in test {np.mean(self.model.y_test_scores < threshold):.4f}')
