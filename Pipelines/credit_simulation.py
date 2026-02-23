@@ -92,26 +92,25 @@ class CreditSimulation():
         os.makedirs(f"{self.output_dir_root}/iterations", exist_ok=True)
 
         # Save the training data
-        training_data = {
+        training_df_data = pd.DataFrame({
             'id': self.model.train_ids,
-            'profit': self.model.train_profit,
-            'loan_amnt': self.model.train_loan_amnt,
+            'loan_amnt': self.model.train_loan_amnt_all,
             'score': self.model.y_train_scores,
             'label': self.model.y_train_true,
             'ir': self.model.train_ir,
             'ended_loans_mask': self.model.ended_loans_mask
-        }
-        # Use zip_longest to pad shorter lists with None
-        # This is necessary because self.model.train_profit and self.model.train_loan_amnt are defined in a limited
-        # part of the data (only those loans already finalized), making their lists shorter
-        # Special care must be taken when analyzing this data to consider that the self.model.train_profit and self.model.train_loan_amnt
-        # are not in the same order of the rest of the data. One must utilize the ended_loans_mask to know to which values they correspond (in order).
-        rows = list(zip_longest(*training_data.values()))
-        training_df_data = pd.DataFrame(rows, columns=training_data.keys())
+        })
+        
+        training_df_data['profit'] = np.nan
+        mask = training_df_data['ended_loans_mask'] == 1
+
+        # Insert the profit information in the proper positions
+        training_df_data.loc[mask, 'profit'] = self.model.train_profit
+
         training_df_data.to_parquet(f"{self.output_dir_root}/iterations/{self.model.name}_it{count}_train.parquet", engine="pyarrow")
 
         # Save the testing data
-        testing_data = {
+        testing_df_data = pd.DataFrame({
             'id': self.model.test_ids,
             'profit': self.model.test_profit,
             'loan_amnt': self.model.test_loan_amnt,
@@ -119,8 +118,7 @@ class CreditSimulation():
             'label': self.model.y_test_true,
             'ir': self.model.test_ir,
             'roc_auc': self.AUC_list[-1]
-        }
-        testing_df_data = pd.DataFrame(testing_data)
+        })
         testing_df_data.to_parquet(f"{self.output_dir_root}/iterations/{self.model.name}_it{count}_test.parquet", engine="pyarrow")
 
         print("Iteration data saved!")

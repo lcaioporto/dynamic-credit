@@ -123,6 +123,7 @@ class SAModel():
         # Extract infos from the X_train
         self.train_ids = X_train['id'].to_numpy()
         self.train_ir = X_train['int_rate'].to_numpy()
+        self.train_loan_amnt_all = X_train['loan_amnt'].to_numpy()
 
         mask_cutoff_date = X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)
         X_train_filtered_by_cutoff_date = X_train.loc[mask_cutoff_date]
