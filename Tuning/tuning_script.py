@@ -28,12 +28,12 @@ validation_group = parser.add_mutually_exclusive_group(required=True)
 validation_group.add_argument(
     '--oot', 
     action='store_true', 
-    help="Use hyperparameters defined with Out-of-Time (OOT) tuning strategy."
+    help="Run the tuning using an OOT cross-validation strategy (GroupTimeSeriesSplit)."
 )
 validation_group.add_argument(
     '--oos', 
     action='store_true', 
-    help="Use hyperparameters defined with Out-of-Sample (OOS) tuning strategy."
+    help="Run the tuning using an OOS cross-validation strategy (KFold)."
 )
 args = parser.parse_args()
 OOT = args.oot
