@@ -34,16 +34,26 @@ parser.add_argument(
     action='store_true',
     help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
 )
+# Optional boolean flag for fast execution
+parser.add_argument(
+    '--fast',
+    action='store_true',
+    help="If passed, excludes the computationally expensive RSF model to speed up execution."
+)
 
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
+FAST_MODE = args.fast
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 if TOP_X_PERCENT is False:
     print("Running final experiment for all Threshold Strategies.")
 else:
     print(f"Running final experiment with a fixed acceptance strategy of top X%.")
+
+if FAST_MODE:
+    print("FAST MODE ACTIVE: Skipping the RSF model.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -63,16 +73,18 @@ if OOT:
     MODELS = [
         ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
         ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
-        ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=500, mtry=7, min_node_size=3, max_depth=8, seed=42, n_jobs=-1), 0)
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1)
     ]
+    if not FAST_MODE:
+        MODELS.append(("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=500, mtry=7, min_node_size=3, max_depth=8, seed=42, n_jobs=-1), 0))
 else:
     MODELS = [
         ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=10000.0, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
         ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1, reg_alpha=0.2, n_estimators=2700, learning_rate=0.008799999999999999, max_depth=3, gamma=0.3, colsample_bytree=0.9, min_child_weight=4, scale_pos_weight=6, random_state=42, n_jobs=-1, device=xgb_device), 1),
-        ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.9000000000000001, n_estimators=600, mtry=9, min_node_size=19, max_depth=11, seed=42, n_jobs=-1), 0)
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1, reg_alpha=0.2, n_estimators=2700, learning_rate=0.008799999999999999, max_depth=3, gamma=0.3, colsample_bytree=0.9, min_child_weight=4, scale_pos_weight=6, random_state=42, n_jobs=-1, device=xgb_device), 1)
     ]
+    if not FAST_MODE:
+        MODELS.append(("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.9000000000000001, n_estimators=600, mtry=9, min_node_size=19, max_depth=11, seed=42, n_jobs=-1), 0))
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
