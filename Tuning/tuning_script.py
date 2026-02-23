@@ -23,18 +23,25 @@ import subprocess
 
 # Global variables
 import argparse
-parser = argparse.ArgumentParser(description="Script for model tuning")
-# Demand the --oot argument
-parser.add_argument(
+parser = argparse.ArgumentParser(description="Model tuning")
+validation_group = parser.add_mutually_exclusive_group(required=True)
+validation_group.add_argument(
     '--oot', 
-    type=str, 
-    required=True, 
-    choices=['True', 'False', 'true', 'false'],
-    help="Set OOT validation strategy: True or False"
+    action='store_true', 
+    help="Use hyperparameters defined with Out-of-Time (OOT) tuning strategy."
+)
+validation_group.add_argument(
+    '--oos', 
+    action='store_true', 
+    help="Use hyperparameters defined with Out-of-Sample (OOS) tuning strategy."
 )
 args = parser.parse_args()
-OOT = args.oot.lower() == 'true'
-print(f"Script starting with OOT set to: {OOT}")
+OOT = args.oot
+if OOT:
+    print(f"Running tuning with the OOT cross-validation strategy")
+else:
+    print(f"Running tuning with the OOS cross-validation strategy")
+
 TYPES = [0, 1] # 0 refers to tuning SA models and 1 to tuning classifiers
 SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
 N_JOBS = -1    # Parallellism
