@@ -10,16 +10,16 @@ import os
 class CreditSimulation():
     def __init__(
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
-            final_date: pd.Timestamp, plot_surv_curve: bool = False, threshold_definition: int = 0, top_x_percent: float = None
+            final_date: pd.Timestamp, plot_surv_curve: bool = False, strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = ""
         ) -> None:
         # Standard data
         self.is_sample = is_sample
-        self.top_x_percent = top_x_percent
+        self.strategy_name: str = strategy_name 
+        self.strategy_value: float | int = strategy_value
         self.is_term60 = is_term60
         self.defaulter_harm_factor = defaulter_harm_factor
         self.model: SAModel | ClfModel = model
         self.is_sa: bool = is_sa
-        self.threshold_definition: int = threshold_definition
         self.plot_surv_curve: bool = plot_surv_curve
         self.y_gap = y_gap
         self.utils = Utils()
@@ -57,7 +57,7 @@ class CreditSimulation():
         self.surv_y1: np.ndarray = np.array([])
         self.surv_x2: np.ndarray = np.array([])
         self.surv_y2: np.ndarray = np.array([])
-        self.output_dir_root = f'Postprocess/final_run_out/{self.model.name}/t{threshold_definition}'
+        self.output_dir_root = out_dir_root
         # Ensure the directories exist
         os.makedirs(f"{self.output_dir_root}", exist_ok=True)
 
@@ -136,7 +136,8 @@ class CreditSimulation():
             'is_sample': self.is_sample,
             'is_term60': self.is_term60,
             'defaulter_harm_factor': self.defaulter_harm_factor,
-            'threshold_definition': self.threshold_definition,
+            'strategy_name': self.strategy_name,
+            'strategy_value': self.strategy_value,
             'period': f'{self.start_date.strftime("%Y-%m")} to {self.final_date.strftime("%Y-%m")}',
             'x_axis': list(range(len(self.thresholds))),
             'thresholds': self.thresholds,
@@ -227,51 +228,53 @@ class CreditSimulation():
             print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans):.4f}')
             print(f'Test ROC AUC: {self.AUC_list[-1]:.4f}')
 
-            if self.threshold_definition == 0:
-                threshold = Utils.find_optimal_economic_threshold(
-                    self.model.y_train_scores_ended_loans,
-                    self.model.train_profit,
-                    self.model.train_loan_amnt,
-                    strategy = 0
-                )
-            elif self.threshold_definition == 1:
-                threshold = Utils.find_optimal_economic_threshold(
-                    self.model.y_train_scores_ended_loans,
-                    self.model.train_profit,
-                    self.model.train_loan_amnt,
-                    strategy = 1
-                )
-            elif self.threshold_definition == 2:
-                threshold = Utils.betas_for_profit_maximization(
-                    self.model.y_train_scores_ended_loans,
-                    self.model.y_train_true_ended_loans,
-                    defaulters_total_profit,
-                    non_defaulters_total_profit,
-                    show=False
-                )
-            elif self.threshold_definition == 3:
-                threshold = Utils.find_fpr_fnr_equal_threshold(
-                    self.model.y_train_true_ended_loans,
-                    self.model.y_train_scores_ended_loans
-                )
-            elif self.threshold_definition == 4:
-                threshold = Utils.betas_for_profitability_maximization(
-                    self.model.y_train_scores_ended_loans,
-                    self.model.y_train_true_ended_loans,
-                    defaulters_total_profit,
-                    defaulters_total_loan_amnt,
-                    non_defaulters_total_profit,
-                    non_defaulters_total_loan_amnt,
-                    show=False
-                )
+            if self.strategy_name == "top_x":
+                # Accept only the top X%
+                threshold = np.percentile(self.model.y_test_scores, self.strategy_value * 100)
+                print(f'Defining the threshold to strictly accept the top {int(self.strategy_value * 100)}% of test loans.')
+            
+            elif self.strategy_name == "economic":
+                if self.strategy_value == 0:
+                    threshold = Utils.find_optimal_economic_threshold(
+                        self.model.y_train_scores_ended_loans,
+                        self.model.train_profit,
+                        self.model.train_loan_amnt,
+                        strategy = 0
+                    )
+                elif self.strategy_value == 1:
+                    threshold = Utils.find_optimal_economic_threshold(
+                        self.model.y_train_scores_ended_loans,
+                        self.model.train_profit,
+                        self.model.train_loan_amnt,
+                        strategy = 1
+                    )
+                elif self.strategy_value == 2:
+                    threshold = Utils.betas_for_profit_maximization(
+                        self.model.y_train_scores_ended_loans,
+                        self.model.y_train_true_ended_loans,
+                        defaulters_total_profit,
+                        non_defaulters_total_profit,
+                        show=False
+                    )
+                elif self.strategy_value == 3:
+                    threshold = Utils.find_fpr_fnr_equal_threshold(
+                        self.model.y_train_true_ended_loans,
+                        self.model.y_train_scores_ended_loans
+                    )
+                elif self.strategy_value == 4:
+                    threshold = Utils.betas_for_profitability_maximization(
+                        self.model.y_train_scores_ended_loans,
+                        self.model.y_train_true_ended_loans,
+                        defaulters_total_profit,
+                        defaulters_total_loan_amnt,
+                        non_defaulters_total_profit,
+                        non_defaulters_total_loan_amnt,
+                        show=False
+                    )
+                else:
+                    raise ValueError("Invalid economic strategy value. It must be 0, 1, 2, 3 or 4.")
             else:
-                raise ValueError("Invalid threshold definition. It must be 0, 1, 2, 3 or 4.")
-
-            if self.top_x_percent is not None:
-                # Since lower scores indicate lower risk (pred_prob <= threshold is accepted),
-                # the top X% of loans correspond to the lowest Xth percentile of scores.
-                threshold = np.percentile(self.model.y_test_scores, self.top_x_percent * 100)
-                print(f'Overriding threshold to strictly accept the top {self.top_x_percent * 100}% of test loans.')
+                raise ValueError(f"Unknown strategy_name: {self.strategy_name}")
             
             print(f'Selected threshold: {threshold:.4f}')
             print(f'Ratio of samples below the threshold in train {np.mean(self.model.y_train_scores_ended_loans < threshold):.4f}')

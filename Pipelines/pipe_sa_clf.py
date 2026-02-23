@@ -14,7 +14,36 @@ from credit_simulation import CreditSimulation
 import numpy as np
 import subprocess
 
-print("Running final experiment")
+# Include flags
+import argparse
+parser = argparse.ArgumentParser(description="Final experiment")
+validation_group = parser.add_mutually_exclusive_group(required=True)
+validation_group.add_argument(
+    '--oot', 
+    action='store_true', 
+    help="Use hyperparameters defined with Out-of-Time (OOT) tuning strategy."
+)
+validation_group.add_argument(
+    '--oos', 
+    action='store_true', 
+    help="Use hyperparameters defined with Out-of-Sample (OOS) tuning strategy."
+)
+# Optional boolean flag for top X percent
+parser.add_argument(
+    '--top_x',
+    action='store_true',
+    help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
+)
+
+args = parser.parse_args()
+OOT = args.oot
+TOP_X_PERCENT = args.top_x
+
+print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
+if TOP_X_PERCENT is False:
+    print("Running final experiment for all Threshold Strategies.")
+else:
+    print(f"Running final experiment with a fixed acceptance strategy of top X%.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -30,17 +59,25 @@ xgb_device = 'cuda' if gpu_available else 'cpu'
 
 # All hyper-parameters were defined according to the results given by the tuning script
 # The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
-MODELS = [
-    ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
-    ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-    ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
-    ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=500, mtry=7, min_node_size=3, max_depth=8, seed=42, n_jobs=-1), 0)
-]
+if OOT:
+    MODELS = [
+        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
+        ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1),
+        ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=500, mtry=7, min_node_size=3, max_depth=8, seed=42, n_jobs=-1), 0)
+    ]
+else:
+    MODELS = [
+        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=10000.0, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
+        ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
+        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1, reg_alpha=0.2, n_estimators=2700, learning_rate=0.008799999999999999, max_depth=3, gamma=0.3, colsample_bytree=0.9, min_child_weight=4, scale_pos_weight=6, random_state=42, n_jobs=-1, device=xgb_device), 1),
+        ("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.9000000000000001, n_estimators=600, mtry=9, min_node_size=19, max_depth=11, seed=42, n_jobs=-1), 0)
+    ]
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
 N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE is set to true; defines the number of functions that will appear on the graphics
-SAMPLE: bool = False                      # If set to True, only part of the whole data will be used - useful to make fast tests
+SAMPLE: bool = True                      # If set to True, only part of the whole data will be used - useful to make fast tests
 TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
 START_DATE = pd.to_datetime('2012-09-01')
@@ -50,7 +87,6 @@ FINAL_DATE = pd.to_datetime('2016-03-01')
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
 # data to the models (censored data) and evaluate if SA methods could benefit from it
 Y_GAP = 1
-TOP_X_PERCENT = 0.3
 
 class CreditScoringPipeline():
     def __init__(
@@ -149,19 +185,30 @@ class CreditScoringPipeline():
         '''
         self.presetting_data()
         numeric_features, ohe_cat_feats, te_cat_feats, binary_features = self.parsing_data()
-        # Threshold definition strategies:
-        #   0 - Profit maximization
-        #   1 - Profitability maximization
-        #   2 - Betas method to maximize profit
-        #   3 - FPR=FNP method
-        #   4 - Betas method to maximize profitability
-        thresholds_to_test = [0, 1, 2, 3, 4] 
+        if TOP_X_PERCENT:
+                strategy_name = "top_x"
+                strategies_to_test = [0.3, 0.5, 0.7]
+        
+        else:
+            strategy_name = "economic"
+            # Threshold definition strategies:
+            #   0 - Profit maximization
+            #   1 - Profitability maximization
+            #   2 - Betas method to maximize profit
+            #   3 - FPR=FNP method
+            #   4 - Betas method to maximize profitability
+            strategies_to_test = [0, 1, 2, 3, 4]
+
         for model_name, model, is_clf in self.models:
-            for threshold_definition in thresholds_to_test:
+            for strategy_val in strategies_to_test:
                 # Print the model name
                 print('='*50)
                 print(f'Model: {model}')
                 print(f'Model Name: {model_name}')
+            
+                val_str = f"top{int(strategy_val*100)}" if strategy_name == "top_x" else f"ts{strategy_val}"
+                mode_str = "OOT" if OOT else "OOS"
+                OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}'
 
                 # Define the preprocessor pipeline
                 if is_clf:
@@ -183,26 +230,28 @@ class CreditScoringPipeline():
                 else:
                     model_instance: SAModel = SAModel(model_name, pipeline, self.data, n_surv_func=self.n_surv_func)
                 
-                print(f"THRESHOLD DEFINITION: {threshold_definition}")
+                print(f"STRATEGY: {strategy_name.upper()} | VALUE: {strategy_val}")
+                
                 print(f"DEFAULTERS HARM: {DEFAULTER_HARM_FACTOR}")
                 credit_simulation_instance = CreditSimulation(
                     model=model_instance,
                     is_sa=(not is_clf),
                     plot_surv_curve=self.plot_survival_curve,
-                    threshold_definition=threshold_definition,
+                    strategy_name=strategy_name,
+                    strategy_value=strategy_val,
                     start_date=START_DATE,
                     final_date=FINAL_DATE,
                     y_gap=Y_GAP,
                     is_sample=self.sample,
                     is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
-                    top_x_percent=TOP_X_PERCENT
+                    out_dir_root=OUT_DIR_ROOT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
 
                 # Finish iteration
-                print(f'{model} with threshold {threshold_definition} finished.')
+                print(f'{model_name} with {strategy_name} strategy {strategy_val} finished.')
                 print('='*50)
 
 if __name__ == "__main__":
