@@ -50,20 +50,24 @@ class ClfModel():
         self.y_train: np.ndarray = None
         self.y_train_true: np.ndarray = None
         self.y_train_scores: np.ndarray = None
-        self.train_profit: pd.Series = None
-        self.train_loan_amnt: pd.Series = None
-        self.train_ids: pd.Series = None
-        self.train_ir: pd.Series = None
-        self.ended_loans_mask: list = None
+        self.train_profit: np.ndarray = None
+        self.train_loan_amnt: np.ndarray = None
+        self.train_ids: np.ndarray = None
+        self.train_ir: np.ndarray = None
+        self.ended_loans_mask: np.ndarray = None
+        self.train_sim_profit: np.ndarray = None
+        self.train_sim_loan_amnt: np.ndarray = None
         # Testing data
         self.X_test: pd.DataFrame = None
         self.y_test: np.ndarray = None
         self.y_test_true: np.ndarray = None
         self.y_test_scores: np.ndarray = None
-        self.test_profit = None
-        self.test_ids: pd.Series = None
-        self.test_ir: pd.Series = None
-        self.test_loan_amnt = None
+        self.test_profit: np.ndarray = None
+        self.test_ids: np.ndarray = None
+        self.test_ir: np.ndarray = None
+        self.test_loan_amnt: np.ndarray = None
+        self.test_sim_profit: np.ndarray = None
+        self.test_sim_loan_amnt: np.ndarray = None
 
     def set_train_data(
             self, X_start_date: pd.Timestamp, X_end_date: pd.Timestamp,
@@ -86,6 +90,8 @@ class ClfModel():
         self.train_ids = X_train['id'].to_numpy()
         self.train_ir = X_train['int_rate'].to_numpy()
         self.train_loan_amnt_all = X_train['loan_amnt'].to_numpy()
+        self.train_sim_profit = X_train['sim_profit'].to_numpy()
+        self.train_sim_loan_amnt = X_train['sim_loan_amnt'].to_numpy()
 
         # We can only get profit information from those who have already finished the loan - limit the data to define the threshold
         mask_cutoff_date = X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)
@@ -191,6 +197,8 @@ class ClfModel():
         self.test_profit = (X_test['profit']).to_numpy()
         self.test_ir = X_test['int_rate'].to_numpy()
         self.test_ids = X_test['id'].to_numpy()
+        self.test_sim_profit = X_test['sim_profit'].to_numpy()
+        self.test_sim_loan_amnt = X_test['sim_loan_amnt'].to_numpy()
 
         # Remove the survival parameters and columns that leak information
         self.X_test = X_test[self.train_test_columns]

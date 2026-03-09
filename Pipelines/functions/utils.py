@@ -115,8 +115,11 @@ class Utils():
 
     @staticmethod
     def credit_policy(
-            data: pd.DataFrame, pred_prob: np.ndarray, threshold: float, profit: pd.Series, loan_amnt: pd.Series, ids: pd.Series
-            ) -> tuple[pd.DataFrame, int, int, float, float, float, float, float, float]:
+            data: pd.DataFrame, pred_prob: np.ndarray, threshold: float,
+            profit: np.ndarray, loan_amnt: np.ndarray,
+            sim_profit: np.ndarray, sim_loan_amnt: np.ndarray,
+            ids: np.ndarray
+            ) -> tuple[pd.DataFrame, int, int, float, float, float, float, float, float, float]:
         '''
         Return the number of people accpeted/rejected by the model
         based on the threshold pre defined and the profits related.
@@ -127,44 +130,39 @@ class Utils():
         Then, the function returns how many values are accepted and how many values are rejected
         into the list pred_prob. Additionally, the rejected loans are removed from the data.
         '''
-        # Get the model profit
-        model_profit = profit[pred_prob <= threshold].sum()
-        model_expenses = loan_amnt[pred_prob <= threshold].sum()
-        if model_expenses == 0:
-            model_profitability = 0
-        else:
-            model_profitability = model_profit/model_expenses
+        mask_accepted = pred_prob <= threshold
 
-        # Get the baseline profit
+        # Real Financials
+        model_profit = profit[mask_accepted].sum()
+        model_expenses = loan_amnt[mask_accepted].sum()
+        model_profitability = model_profit / model_expenses if model_expenses > 0 else 0
+
         baseline_profit = profit.sum()
         baseline_expenses = loan_amnt.sum()
-        baseline_profitability = baseline_profit/baseline_expenses
+        baseline_profitability = baseline_profit / baseline_expenses if baseline_expenses > 0 else 0
+
+        # Simulated Financials
+        model_sim_profit = sim_profit[mask_accepted].sum()
+        model_sim_expenses = sim_loan_amnt[mask_accepted].sum()
+        model_sim_profitability = model_sim_profit / model_sim_expenses if model_sim_expenses > 0 else 0
+
+        baseline_sim_profit = sim_profit.sum()
+        baseline_sim_expenses = sim_loan_amnt.sum()
+        baseline_sim_profitability = baseline_sim_profit / baseline_sim_expenses if baseline_sim_expenses > 0 else 0
 
         # Get the number of people accpeted and rejected
-        n_acc = (pred_prob <= threshold).sum()
+        n_acc = mask_accepted.sum()
         n_rej = len(pred_prob) - n_acc
 
-        # Calculate the profit per loan
-        if n_acc == 0:
-            model_profit_per_loan = 0
-        else:
-            model_profit_per_loan = (model_profit/n_acc)
-        baseline_profit_per_loan = (baseline_profit/len(pred_prob))
-
         # Remove the rejected people from the data
-        ids_to_remove = ids[pred_prob > threshold]
+        ids_to_remove = ids[~mask_accepted]
         data = data[~data['id'].isin(ids_to_remove)]
 
         return (
                 data,
-                n_acc,
-                n_rej,
-                model_profit,
-                baseline_profit,
-                model_profit_per_loan,
-                baseline_profit_per_loan,
-                model_profitability,
-                baseline_profitability,
+                n_acc, n_rej,
+                model_profit, baseline_profit, model_profitability, baseline_profitability,
+                model_sim_profit, baseline_sim_profit, model_sim_profitability, baseline_sim_profitability
             )
 
     @staticmethod

@@ -4,7 +4,7 @@ from Pipelines.functions.utils import Utils
 from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.clf_functions import ClfModel
 from sklearn.metrics import roc_auc_score
-from itertools import accumulate, zip_longest
+from itertools import accumulate
 import os
 
 class CreditSimulation():
@@ -40,16 +40,16 @@ class CreditSimulation():
         self.lst_rej: list = []
         # List of the model profit in each iteration
         self.lst_model_profit: list = []
+        self.lst_model_sim_profit: list = []
         # List of the baseline profit in each iteration
         self.lst_baseline_profit: list = []
-        # List of the baseline profit per loan in each iteration
-        self.lst_baseline_profit_pl: list = []
-        # List of the model profit per loan in each iteration
-        self.lst_model_profit_pl: list = []
+        self.lst_baseline_sim_profit: list = []
         # List of the model profitability in each iteration
         self.lst_model_profitability: list = []
+        self.lst_model_sim_profitability: list = []
         # List of the baseline profitability in each iteration
         self.lst_baseline_profitability: list = []
+        self.lst_baseline_sim_profitability: list = []
         # List of the thresholds
         self.thresholds: list = []
         # Survival function
@@ -98,6 +98,8 @@ class CreditSimulation():
             'score': self.model.y_train_scores,
             'label': self.model.y_train_true,
             'ir': self.model.train_ir,
+            'sim_profit': self.model.train_sim_profit,
+            'sim_loan_amnt': self.model.train_sim_loan_amnt,
             'ended_loans_mask': self.model.ended_loans_mask
         })
         
@@ -117,6 +119,8 @@ class CreditSimulation():
             'score': self.model.y_test_scores,
             'label': self.model.y_test_true,
             'ir': self.model.test_ir,
+            'sim_profit': self.model.test_sim_profit,
+            'sim_loan_amnt': self.model.test_sim_loan_amnt,
             'roc_auc': self.AUC_list[-1]
         })
         testing_df_data.to_parquet(f"{self.output_dir_root}/iterations/{self.model.name}_it{count}_test.parquet", engine="pyarrow")
@@ -143,12 +147,20 @@ class CreditSimulation():
             'thresholds': self.thresholds,
             'ROC_AUC_values': self.AUC_list,
             'acceptance_rate_values':acceptance_rate_list,
+            # Real
             'model_monthly_profits': self.lst_model_profit,
             'baseline_monthly_profits': self.lst_baseline_profit,
             'model_cumulative_profits': list(accumulate(self.lst_model_profit)),
             'baseline_cumulative_profits': list(accumulate(self.lst_baseline_profit)),
             'model_profitability_values': self.lst_model_profitability,
             'baseline_profitability_values': self.lst_baseline_profitability,
+            # Simulated
+            'model_sim_monthly_profits': self.lst_model_sim_profit,
+            'baseline_sim_monthly_profits': self.lst_baseline_sim_profit,
+            'model_sim_cumulative_profits': list(accumulate(self.lst_model_sim_profit)),
+            'baseline_sim_cumulative_profits': list(accumulate(self.lst_baseline_sim_profit)),
+            'model_sim_profitability_values': self.lst_model_sim_profitability,
+            'baseline_sim_profitability_values': self.lst_baseline_sim_profitability,
         }
 
         print("========= MODEL OUTPUT ==========")
@@ -198,7 +210,7 @@ class CreditSimulation():
                 print(f'Number of defaulters in train to fit: {sum(self.model.y_train)}')
                 print(f'Ratio of defaulters in train to fit: {np.mean(self.model.y_train):.4f}')
 
-            self.model.pipeline.fit(self.model.X_train, self.model.y_train, model__sample_weight=self.model.sample_weights)
+            self.model.pipeline.fit(self.model.X_train, self.model.y_train) # model__sample_weight=self.model.sample_weights)
             print("Fitting finished!")
 
             # Choose technique to define the credit scores
@@ -213,19 +225,28 @@ class CreditSimulation():
             if self.model.y_train_scores_ended_loans.size == 0:
                 raise ValueError("There is no already labeled data in your train. Increase the training set to have usable data for the threshold definition.")
 
-            # Maks for defaulters and good payers
+
+            # Simulated and all loans
+            if self.is_sa:
+                self.model.y_train = self.model.y_train['status']
+
+            mask_defaulters_all = (self.model.y_train == 1)
+            mask_goods_all = ~mask_defaulters_all
+
+            defaulters_total_sim_profit = self.model.train_sim_profit[mask_defaulters_all].sum()
+            non_defaulters_total_sim_profit = self.model.train_sim_profit[mask_goods_all].sum()
+            defaulters_total_sim_loan_amnt = self.model.train_sim_loan_amnt[mask_defaulters_all].sum()
+            non_defaulters_total_sim_loan_amnt = self.model.train_sim_loan_amnt[mask_goods_all].sum()
+            
+            # Real and only ended loans
             mask_defaulters = (self.model.y_train_true_ended_loans == 1)
             mask_goods = ~mask_defaulters
 
-            # Calculate the total profit and loan amount for each category
             defaulters_total_profit = self.model.train_profit[mask_defaulters].sum()
             non_defaulters_total_profit = self.model.train_profit[mask_goods].sum()
-
             defaulters_total_loan_amnt = self.model.train_loan_amnt[mask_defaulters].sum()
             non_defaulters_total_loan_amnt = self.model.train_loan_amnt[mask_goods].sum()
 
-            print(f'Number of observations in train true ended loans: {len(self.model.y_train_true_ended_loans)}')
-            print(f'Ratio of defaulters in train true ended loans: {np.mean(self.model.y_train_true_ended_loans):.4f}')
             print(f'Test ROC AUC: {self.AUC_list[-1]:.4f}')
 
             if self.strategy_name == "top_x":
@@ -250,10 +271,10 @@ class CreditSimulation():
                     )
                 elif self.strategy_value == 2:
                     threshold = Utils.betas_for_profit_maximization(
-                        self.model.y_train_scores_ended_loans,
-                        self.model.y_train_true_ended_loans,
-                        defaulters_total_profit,
-                        non_defaulters_total_profit,
+                        self.model.y_train_scores,
+                        self.model.y_train,
+                        defaulters_total_sim_profit,
+                        non_defaulters_total_sim_profit,
                         show=False
                     )
                 elif self.strategy_value == 3:
@@ -263,12 +284,12 @@ class CreditSimulation():
                     )
                 elif self.strategy_value == 4:
                     threshold = Utils.betas_for_profitability_maximization(
-                        self.model.y_train_scores_ended_loans,
-                        self.model.y_train_true_ended_loans,
-                        defaulters_total_profit,
-                        defaulters_total_loan_amnt,
-                        non_defaulters_total_profit,
-                        non_defaulters_total_loan_amnt,
+                        self.model.y_train_scores,
+                        self.model.y_train,
+                        defaulters_total_sim_profit,
+                        defaulters_total_sim_loan_amnt,
+                        non_defaulters_total_sim_profit,
+                        non_defaulters_total_sim_loan_amnt,
                         show=False
                     )
                 else:
@@ -286,17 +307,14 @@ class CreditSimulation():
             # Credit policy - define accepted and rejected loans
             (
                 self.model.data,
-                n_acc,
-                n_rej,
-                model_profit,
-                baseline_profit,
-                model_profit_pl,
-                baseline_profit_pl,
-                model_profitability,
-                baseline_profitability
+                n_acc, n_rej,
+                model_profit, baseline_profit, model_profitability, baseline_profitability,
+                model_sim_profit, baseline_sim_profit, model_sim_profitability, baseline_sim_profitability
             ) = Utils.credit_policy(
-                    self.model.data, self.model.y_test_scores, threshold, self.model.test_profit,
-                    self.model.test_loan_amnt, self.model.test_ids
+                    self.model.data, self.model.y_test_scores, threshold,
+                    self.model.test_profit, self.model.test_loan_amnt,
+                    self.model.test_sim_profit, self.model.test_sim_loan_amnt,
+                    self.model.test_ids
                 )
 
             self.save_iteration_data(count)
@@ -304,12 +322,16 @@ class CreditSimulation():
             # Credit lists
             self.lst_acc.append(n_acc)
             self.lst_rej.append(n_rej)
+            # Real
             self.lst_model_profit.append(model_profit)
             self.lst_baseline_profit.append(baseline_profit)
-            self.lst_model_profit_pl.append(model_profit_pl)
-            self.lst_baseline_profit_pl.append(baseline_profit_pl)
             self.lst_model_profitability.append(model_profitability)
             self.lst_baseline_profitability.append(baseline_profitability)
+            # Simulated
+            self.lst_model_sim_profit.append(model_sim_profit)
+            self.lst_baseline_sim_profit.append(baseline_sim_profit)
+            self.lst_model_sim_profitability.append(model_sim_profitability)
+            self.lst_baseline_sim_profitability.append(baseline_sim_profitability)
 
             if self.plot_surv_curve and self.is_sa:
                 if count == 0:

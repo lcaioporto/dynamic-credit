@@ -139,6 +139,10 @@ class CreditScoringPipeline():
         # Select by term
         self.data = self.data[self.data["term60"] == self.term60]
         self.data.drop(columns=["term60"], inplace=True)
+        
+        R = 0.1523 # Mean of profitability of good payers within the period '2012-09' to '2014-05'
+        self.data['sim_profit'] = np.where(self.data['label'] == 0, 1.0, -1.0 / R)
+        self.data['sim_loan_amnt'] = 1.0
 
         # Increase the defaulter harm
         if DEFAULTER_HARM_FACTOR != 1:
@@ -178,7 +182,7 @@ class CreditScoringPipeline():
         # Define numeric features
         numeric_features = self.data.select_dtypes(include=['float']).columns
         # Remove 'int_rate', 'profit' and 'installment'
-        numeric_features = numeric_features.drop(['int_rate', 'profit', 'installment'])
+        numeric_features = numeric_features.drop(['int_rate', 'profit', 'installment', 'sim_profit', 'sim_loan_amnt'])
 
         # Define categorical features
         categorical_features = self.data.select_dtypes(include=['object']).columns
@@ -215,7 +219,7 @@ class CreditScoringPipeline():
             #   2 - Betas method to maximize profit
             #   3 - FPR=FNP method
             #   4 - Betas method to maximize profitability
-            strategies_to_test = [0, 1, 2, 3, 4]
+            strategies_to_test = [2, 4]
 
         for model_name, model, is_clf in self.models:
             for strategy_val in strategies_to_test:
