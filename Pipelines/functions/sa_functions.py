@@ -130,8 +130,9 @@ class SAModel():
         self.train_ids = X_train['id'].to_numpy()
         self.train_ir = X_train['int_rate'].to_numpy()
         self.train_loan_amnt_all = X_train['loan_amnt'].to_numpy()
-        self.train_sim_profit = X_train['sim_profit'].to_numpy()
-        self.train_sim_loan_amnt = X_train['sim_loan_amnt'].to_numpy()
+        if not hyperparameters_tuning:
+            self.train_sim_profit = X_train['sim_profit'].to_numpy()
+            self.train_sim_loan_amnt = X_train['sim_loan_amnt'].to_numpy()
 
         mask_cutoff_date = X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)
         X_train_filtered_by_cutoff_date = X_train.loc[mask_cutoff_date]
@@ -247,7 +248,7 @@ class SAModel():
         y_train['status'] = y_train['status'].astype('category')
         self.y_train = np.array(y_train.to_records(index=False))
 
-    def set_test_data(self, date: pd.Timestamp) -> None:
+    def set_test_data(self, date: pd.Timestamp, hyperparameters_tuning: bool = False) -> None:
         '''
         Set the data to test the SA model.
         '''
@@ -260,8 +261,9 @@ class SAModel():
         self.test_profit = X_test['profit'].to_numpy()
         self.test_ir = X_test['int_rate'].to_numpy()
         self.test_ids = X_test['id'].to_numpy()
-        self.test_sim_profit = X_test['sim_profit'].to_numpy()
-        self.test_sim_loan_amnt = X_test['sim_loan_amnt'].to_numpy()
+        if not hyperparameters_tuning:
+            self.test_sim_profit = X_test['sim_profit'].to_numpy()
+            self.test_sim_loan_amnt = X_test['sim_loan_amnt'].to_numpy()
 
         # Remove the survival parameters and columns that leak information
         self.X_test = X_test[self.train_test_columns]

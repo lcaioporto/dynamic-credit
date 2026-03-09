@@ -73,7 +73,7 @@ class ClfModel():
 
     def set_train_data(
             self, X_start_date: pd.Timestamp, X_end_date: pd.Timestamp,
-            y_date: pd.Timestamp, is_term60: bool
+            y_date: pd.Timestamp, is_term60: bool, hyperparameters_tuning: bool = False
             ) -> None:
         '''
         Set the train data for the classifier models. It also defines the sample weights used in the fit based on 
@@ -92,8 +92,9 @@ class ClfModel():
         self.train_ids = X_train['id'].to_numpy()
         self.train_ir = X_train['int_rate'].to_numpy()
         self.train_loan_amnt_all = X_train['loan_amnt'].to_numpy()
-        self.train_sim_profit = X_train['sim_profit'].to_numpy()
-        self.train_sim_loan_amnt = X_train['sim_loan_amnt'].to_numpy()
+        if not hyperparameters_tuning:
+            self.train_sim_profit = X_train['sim_profit'].to_numpy()
+            self.train_sim_loan_amnt = X_train['sim_loan_amnt'].to_numpy()
 
         # We can only get profit information from those who have already finished the loan - limit the data to define the threshold
         mask_cutoff_date = X_train['last_pymnt_d'] <= y_date - pd.DateOffset(months=4)
@@ -183,7 +184,7 @@ class ClfModel():
 
         self.y_train = np.ravel(y_train[['classification']])
 
-    def set_test_data(self, test_date: pd.Timestamp) -> None:
+    def set_test_data(self, test_date: pd.Timestamp, hyperparameters_tuning: bool = False) -> None:
         '''
         Set the test data for the classifier models.
         '''
@@ -199,8 +200,9 @@ class ClfModel():
         self.test_profit = (X_test['profit']).to_numpy()
         self.test_ir = X_test['int_rate'].to_numpy()
         self.test_ids = X_test['id'].to_numpy()
-        self.test_sim_profit = X_test['sim_profit'].to_numpy()
-        self.test_sim_loan_amnt = X_test['sim_loan_amnt'].to_numpy()
+        if not hyperparameters_tuning:
+            self.test_sim_profit = X_test['sim_profit'].to_numpy()
+            self.test_sim_loan_amnt = X_test['sim_loan_amnt'].to_numpy()
 
         # Remove the survival parameters and columns that leak information
         self.X_test = X_test[self.train_test_columns]
