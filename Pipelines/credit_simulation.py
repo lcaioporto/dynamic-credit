@@ -10,9 +10,11 @@ import os
 class CreditSimulation():
     def __init__(
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
-            final_date: pd.Timestamp, plot_surv_curve: bool = False, strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = ""
+            final_date: pd.Timestamp, plot_surv_curve: bool = False, strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
+            use_cv: bool = True
         ) -> None:
         # Standard data
+        self.use_cv = use_cv
         self.is_sample = is_sample
         self.strategy_name: str = strategy_name 
         self.strategy_value: float | int = strategy_value
@@ -196,28 +198,23 @@ class CreditSimulation():
             # Set test data
             self.model.set_test_data(test_date)
 
-            # Fit the model
-            print("Fitting model...")
+            print("Initiating fitting and predicting process...")
             print(f'Number of observations in training: {self.model.X_train.shape[0]}')
             if self.is_sa:
-                n_defaulters_to_train = 0
-                for event, duration in self.model.y_train:
-                    if event:
-                        n_defaulters_to_train += 1
+                n_defaulters_to_train = sum(event for event, _ in self.model.y_train)
                 print(f'Number of defaulters in train to fit: {n_defaulters_to_train}')
                 print(f'Ratio of defaulters in train to fit: {(n_defaulters_to_train/len(self.model.y_train)):.4f}')
             else:
                 print(f'Number of defaulters in train to fit: {sum(self.model.y_train)}')
                 print(f'Ratio of defaulters in train to fit: {np.mean(self.model.y_train):.4f}')
 
-            self.model.pipeline.fit(self.model.X_train, self.model.y_train) # model__sample_weight=self.model.sample_weights)
-            print("Fitting finished!")
-
             # Choose technique to define the credit scores
             if self.is_sa:
-                self.model.apply_ausc_output()
+                self.model.apply_ausc_output(use_cv=self.use_cv)
             else:
-                self.model.apply_output()
+                self.model.apply_output(use_cv=self.use_cv)
+            
+            print("Fitting and predicting finished!")
 
             self.AUC_list.append(roc_auc_score(self.model.y_test_true, self.model.y_test_scores))
             

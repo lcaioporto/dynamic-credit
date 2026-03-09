@@ -47,13 +47,21 @@ parser.add_argument(
     help="If passed, only a small part of the data will be used. Useful for fast testing."
 )
 
+parser.add_argument(
+    '--no_cv',
+    action='store_true',
+    help="If passed, disables the cross-validation score generation and falls back to predicting on the train data it just trained on."
+)
+
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
 SKIP_RSF = args.skip_rsf
 SAMPLE = args.sample
+USE_CV = not args.no_cv
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
+print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
 if TOP_X_PERCENT is False:
     print("Running final experiment for all Threshold Strategies.")
 else:
@@ -267,7 +275,8 @@ class CreditScoringPipeline():
                     is_sample=self.sample,
                     is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
-                    out_dir_root=OUT_DIR_ROOT
+                    out_dir_root=OUT_DIR_ROOT,
+                    use_cv=USE_CV
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

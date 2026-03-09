@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
 from sklearn.pipeline import Pipeline
+from sklearn.model_selection import StratifiedKFold
+from sklearn.base import clone
 
 TRAIN_TEST_COLUMNS = [
     'acc_now_delinq', 'acc_open_past_24mths',
@@ -207,15 +209,38 @@ class ClfModel():
         self.y_test = np.ravel(y_test[['label']])
         self.y_test_true = self.y_test
 
-    def apply_output(self) -> None:
+    def apply_output(self, use_cv: bool = True, n_splits: int = 3) -> None:
         '''
-        Return the predicted probabilities of the classification model.
-        The values indicates the probability of a person being a defaulter.
+        Fit the pipeline and return the predicted probabilities.
+        If use_cv is True, generates out-of-fold predictions for the train set.
         '''
         if self.X_train is None or self.X_test is None:
             raise ValueError("X_train and X_test should be defined before predicting.")
         
-        # Predict
-        self.y_train_scores = self.pipeline.predict_proba(self.X_train)[:, 1]
-        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
-        self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]
+        if use_cv:
+            print(f"Running {n_splits}-fold CV to generate out-of-fold train scores...")
+            self.y_train_scores = np.zeros(len(self.y_train))
+            skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+            
+            for train_idx, val_idx in skf.split(self.X_train, self.y_train):
+                cv_pipeline = clone(self.pipeline)
+                X_cv_train = self.X_train.iloc[train_idx]
+                y_cv_train = self.y_train[train_idx]
+                X_cv_val = self.X_train.iloc[val_idx]
+                
+                cv_pipeline.fit(X_cv_train, y_cv_train)
+                self.y_train_scores[val_idx] = cv_pipeline.predict_proba(X_cv_val)[:, 1]
+                
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+            
+            print("Fitting final model on full train data...")
+            self.pipeline.fit(self.X_train, self.y_train)
+            self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]
+
+        else:
+            print("Fitting model on full train data without CV...")
+            self.pipeline.fit(self.X_train, self.y_train)
+            
+            self.y_train_scores = self.pipeline.predict_proba(self.X_train)[:, 1]
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+            self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]

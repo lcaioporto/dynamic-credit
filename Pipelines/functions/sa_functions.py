@@ -4,6 +4,8 @@ from sklearn.pipeline import Pipeline
 from Pipelines.functions.utils import Utils
 from sklearn.metrics import roc_auc_score
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
+from sklearn.model_selection import StratifiedKFold
+from sklearn.base import clone
 
 TRAIN_TEST_COLUMNS = [
     'acc_now_delinq', 'acc_open_past_24mths',
@@ -290,41 +292,71 @@ class SAModel():
         y_func = np.array([q.y for q in pred_surv[:self.n_surv_func,]])
         return (x_func, y_func)
 
-    def apply_ausc_output(self) -> None:
+    def apply_ausc_output(self,use_cv: bool = True, n_splits: int = 3) -> None:
         '''
-        Get a list of values that indicate the observations probability of becoming
-        a defaulter, based on the area under survival curve. It's a number between 0 and 1, where
-            - 1 indicates a defaulter,
-            - 0 indicates a non-defaulter.
+        Fit the SA pipeline and generate area-under-survival-curve scores.
+        If use_cv is True, generates out-of-fold predictions for the train set.
         '''
-        model = self.pipeline.named_steps['model']
+        if use_cv:
+            print(f"Running {n_splits}-fold CV to generate out-of-fold train scores...")
+            self.y_train_scores = np.zeros(len(self.y_train))
+            
+            # Stratify based on the boolean status (defaulter vs non-defaulter)
+            status_array = self.y_train['status']
+            skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+            
+            for train_idx, val_idx in skf.split(self.X_train, status_array):
+                cv_pipeline = clone(self.pipeline)
+                X_cv_train = self.X_train.iloc[train_idx]
+                y_cv_train = self.y_train[train_idx]
+                X_cv_val = self.X_train.iloc[val_idx]
+                
+                cv_pipeline.fit(X_cv_train, y_cv_train)
+                
+                cv_model = cv_pipeline.named_steps['model']
+                X_cv_val_transformed = cv_pipeline.named_steps["preprocessor"].transform(X_cv_val)
+                val_pred_surv = cv_model.predict_survival_function(X_cv_val_transformed)
+                
+                if isinstance(cv_model, CPHLifelinesWrapper):
+                    val_probs = np.trapz(val_pred_surv.values, x=val_pred_surv.index, axis=0)
+                else:
+                    times = cv_model.event_times_
+                    val_probs = np.array([np.trapz(y=surv, x=times) for surv in val_pred_surv])
+                    
+                self.y_train_scores[val_idx] = val_probs
+                
+            self.y_train_scores = Utils.min_max_normalization(self.y_train_scores)
+            self.y_train_scores = 1 - self.y_train_scores
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
-        # Training data
-        X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
-        train_pred_surv = model.predict_survival_function(X_train_transformed)
-        if isinstance(model, CPHLifelinesWrapper):
-            train_probs = np.trapz(
-                train_pred_surv.values, 
-                x=train_pred_surv.index, 
-                axis=0
-            )
+            print("Fitting final model on full train data...")
+            self.pipeline.fit(self.X_train, self.y_train)
+
         else:
-            times = model.event_times_
-            train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
-        
-        self.y_train_scores = Utils.min_max_normalization(train_probs)
-        self.y_train_scores = 1 - self.y_train_scores
-        self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+            print("Fitting final model on full train data without CV...")
+            self.pipeline.fit(self.X_train, self.y_train)
+            
+            model = self.pipeline.named_steps['model']
+            X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
+            train_pred_surv = model.predict_survival_function(X_train_transformed)
+            
+            if isinstance(model, CPHLifelinesWrapper):
+                train_probs = np.trapz(train_pred_surv.values, x=train_pred_surv.index, axis=0)
+            else:
+                times = model.event_times_
+                train_probs = np.array([np.trapz(y=surv, x=times) for surv in train_pred_surv])
+            
+            self.y_train_scores = Utils.min_max_normalization(train_probs)
+            self.y_train_scores = 1 - self.y_train_scores
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
-        # Testing data
+        # Testing Data Predict
+        model = self.pipeline.named_steps['model']
         X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
         test_pred_surv = model.predict_survival_function(X_test_transformed)
+        
         if isinstance(model, CPHLifelinesWrapper):
-            test_probs = np.trapz(
-                test_pred_surv.values, 
-                x=test_pred_surv.index, 
-                axis=0
-            )
+            test_probs = np.trapz(test_pred_surv.values, x=test_pred_surv.index, axis=0)
         else:
             times = model.event_times_
             test_probs = np.array([np.trapz(y=surv, x=times) for surv in test_pred_surv])
