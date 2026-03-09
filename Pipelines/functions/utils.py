@@ -167,10 +167,15 @@ class Utils():
 
     @staticmethod
     def convert_floats(obj):
-        if isinstance(obj, np.float32):
+        if isinstance(obj, np.integer):
+            return int(obj)
+        elif isinstance(obj, np.floating):
             return float(obj)
-        elif isinstance(obj, list):  # Convert elements in lists if necessary
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif isinstance(obj, list):  
             return [Utils.convert_floats(i) for i in obj]
+        
         return obj
 
     @staticmethod
