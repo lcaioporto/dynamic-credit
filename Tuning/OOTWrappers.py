@@ -36,7 +36,7 @@ class TimeCensoredWrapperBase(BaseEstimator):
             fit_params['sample_weight'] = weights
 
         # Fit the inner model
-        self.estimator_.fit(X_clean, y_censored, **fit_params)
+        self.estimator_.fit(X_clean, y_censored) #, **fit_params)
         return self
 
     def predict(self, X):

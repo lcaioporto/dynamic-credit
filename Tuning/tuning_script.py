@@ -35,17 +35,30 @@ validation_group.add_argument(
     action='store_true', 
     help="Run the tuning using an OOS cross-validation strategy (KFold)."
 )
+parser.add_argument(
+    '--skip_rsf',
+    action='store_true',
+    help="Skip the tuning of the Ranger Survival Forest (RSF) model."
+)
+parser.add_argument(
+    '--sample',
+    action='store_true',
+    help="If passed, only a small part of the data will be used. Useful for fast testing."
+)
+
 args = parser.parse_args()
 OOT = args.oot
+SKIP_RSF = args.skip_rsf
+SAMPLE = args.sample
 if OOT:
     print(f"Running tuning with the OOT cross-validation strategy")
 else:
     print(f"Running tuning with the OOS cross-validation strategy")
-
-TYPES = [0, 1] # 0 refers to tuning SA models and 1 to tuning classifiers
-SAMPLE = False # If set to True, gets only part of the data - useful for fast tests
+if SKIP_RSF: print("Skipping the RSF model.")
+if SAMPLE: print("Using only a small part of the data for fast testing.")
+TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
 N_JOBS = -1    # Parallellism
-N_ITER = 100
+N_ITER = 2
 
 # Without features: grade, sub_grade and installment
 MODEL_FEATURES = [
@@ -190,12 +203,9 @@ for is_clf in TYPES:
     else:
         model_instance = SAModel(name="", pipeline=None, data=data, train_test_columns=MODEL_FEATURES)
 
-    if is_clf:
-        model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False)
-    else:
-        model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, hyperparameters_tuning=True, is_term60=False)
+    model_instance.set_train_data(X_train_start_date, X_train_end_date, y_train_date, is_term60=False, hyperparameters_tuning=True)
+    model_instance.set_test_data(test_date, hyperparameters_tuning=True)
     
-    model_instance.set_test_data(test_date)
     # y_train_censored contains information censured by y_date
     X_train, y_train_censored = model_instance.X_train, model_instance.y_train
     X_test, y_test = model_instance.X_test, model_instance.y_test
@@ -241,6 +251,7 @@ for is_clf in TYPES:
     roc_auc_scorer = 'roc_auc'
     ausc_custom_scorer = SAModel.ausc_custom_scorer
 
+    combinations = []
     if is_clf:
         # Verify possible GPU disponibility
         try:
@@ -261,9 +272,11 @@ for is_clf in TYPES:
     else:
         combinations = [
             ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
-            ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer),
         ]
-
+        if not SKIP_RSF:
+            combinations.append(
+                ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer)
+            )
     # List to save the output (scores)
     res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
     best_params = {}
@@ -332,58 +345,69 @@ for is_clf in TYPES:
         if OOT:
             rs.fit(X_fit, y_fit, groups=groups_cv)
         else:
-            rs.fit(X_fit, y_fit, model__sample_weight=weights_fit)
+            rs.fit(X_fit, y_fit) # , model__sample_weight=weights_fit)
         
         print("Fitting finished!")
 
-        rs_df = pd.DataFrame(rs.cv_results_)
-        rs_df['Model'] = title
-        all_detailed_results.append(rs_df)
+        model_dir = os.path.join(output_dir_root, title)
+        os.makedirs(model_dir, exist_ok=True)
         
+        # Process and save detailed CV results as CSV
+        rs_df = pd.DataFrame(rs.cv_results_)
+        rs_df['Model'] = title  # Keep the model name for the visual output
+        
+        cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
+        split_cols = [c for c in rs_df.columns if 'split' in c and 'test_score' in c]
+        cols.extend(sorted(split_cols))
+        remaining_cols = [c for c in rs_df.columns if c not in cols]
+        rs_df = rs_df[cols + remaining_cols] # Reorder columns for readability
+        
+        detailed_txt_path = os.path.join(model_dir, "detailed_cv_results.txt")
+        with open(detailed_txt_path, 'w') as f:
+            f.write(rs_df.to_string())
+        
+        # Calculate final test scores
         if is_clf:
-            # Use the best estimator to predict in the test data
             y_hat_test = rs.best_estimator_.predict_proba(X_test)[:, 1]
-            # Evaluate the performance of the best estimator using ROC AUC
             test_score = roc_auc_score(y_test, y_hat_test)
         else:
             test_score = scorer(rs.best_estimator_, X_test, y_test)
 
-        # Get the cross validation score
         cv_score = rs.best_score_
-        # Append the best parameters to the best_params dictionary
-        best_params[title] = rs.best_params_
+        best_index = rs.best_index_
+        cv_std = rs.cv_results_['std_test_score'][best_index] # Extract stability metric
+
+        # Clean parameters and save to JSON
+        clean_params = {}
+        for k, v in rs.best_params_.items():
+            clean_key = k.replace('base_estimator__model__', '').replace('model__', '')
+            clean_params[clean_key] = v
+            
+        Utils.save_dict_as_json(
+            dict=clean_params,
+            file_dir=model_dir,
+            file_name="best_params"
+        )
         
-        print(f"Best params for {title}:\n{best_params[title]}")
+        # Save Performance Summary to JSON
+        performance_summary = {
+            "Model": title,
+            "CV_Mean_Score": float(cv_score),
+            "CV_Std_Score": float(cv_std),
+            "Test_Score": float(test_score)
+        }
+        Utils.save_dict_as_json(
+            dict=performance_summary,
+            file_dir=model_dir,
+            file_name="performance_summary"
+        )
+
+        print(f"Best params for {title}:\n{rs.best_params_}")
         print(f"===== Model {title} finished =====")
         
-        # Append the results
         new_row = pd.Series({'Model': title, 'CV Score': cv_score, 'Test Score': test_score})
         res = pd.concat([res, new_row.to_frame().T], ignore_index=True)
-
-    # Print the results
-    print(f'Results:\n{res}\n')
-    print(f'Best params: {best_params}')
-
-    # File names
-    type_label = "clf" if is_clf else "sa"
-    val_label = "oot" if OOT else "oos"
-    best_params_file_name = f'{output_dir_root}/best_params_{type_label}_{val_label}.txt'
-    detailed_results_file_name = f'{output_dir_root}/detailed_results_{type_label}_{val_label}.txt'
-
-    with open(best_params_file_name, 'w') as f:
-        f.write(str(best_params))
-        f.write("\n\n")
-        f.write(res.to_string())
-
-    final_detailed_df = pd.concat(all_detailed_results, ignore_index=True)
-    cols = ['Model', 'params', 'mean_test_score', 'std_test_score']
-    split_cols = [c for c in final_detailed_df.columns if 'split' in c and 'test_score' in c]
-    cols.extend(sorted(split_cols))
-    remaining_cols = [c for c in final_detailed_df.columns if c not in cols]
-    final_detailed_df = final_detailed_df[cols + remaining_cols]
-
-    with open(detailed_results_file_name, 'w') as f:
-        f.write(final_detailed_df.to_string())
-
+    
+    print(f'\nOverall Results Summary:\n{res}\n')
     print(f"Tuning finished for {'classifiers' if is_clf else 'SA models'}!")
     print("="*50)
