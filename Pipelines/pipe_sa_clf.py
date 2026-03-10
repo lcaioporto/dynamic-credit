@@ -13,6 +13,8 @@ import time
 from credit_simulation import CreditSimulation
 import numpy as np
 import subprocess
+import os
+import json
 
 # Include flags
 import argparse
@@ -53,15 +55,23 @@ parser.add_argument(
     help="If passed, disables the cross-validation score generation and falls back to predicting on the train data it just trained on."
 )
 
+parser.add_argument(
+    '--manual_params',
+    action='store_true',
+    help="If passed, uses a hardcoded set of manual hyperparameters for fast testing instead of reading from JSON files."
+)
+
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
 SKIP_RSF = args.skip_rsf
 SAMPLE = args.sample
 USE_CV = not args.no_cv
+MANUAL_PARAMS = args.manual_params
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
+print(f"Hyperparameters Source: {'Manual (Fast Test)' if MANUAL_PARAMS else 'JSON Tuning Files'}")
 if TOP_X_PERCENT is False:
     print("Running final experiment for all Threshold Strategies.")
 else:
@@ -82,24 +92,64 @@ except Exception:
 # Define the device
 xgb_device = 'cuda' if gpu_available else 'cpu'
 
-# All hyper-parameters were defined according to the results given by the tuning script
-# The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
-if OOT:
-    MODELS = [
-        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=0.0002636650898730358, tol=9.999999999999999e-05, random_state=42, class_weight='balanced'), 1),
-        ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1.2, reg_alpha=0.4, n_estimators=5500, learning_rate=0.0007, max_depth=5, gamma=0.1, colsample_bytree=0.7, min_child_weight=6, scale_pos_weight=5, random_state=42, n_jobs=-1, device=xgb_device), 1)
-    ]
+mode_str = "OOT" if OOT else "OOS"
+tuning_dir = f"Tuning/tuning_out/{mode_str}"
+
+def load_params(model_name: str) -> dict:
+    """Helper function to load the tuned hyper-parameters from JSON."""
+    file_path = os.path.join(tuning_dir, model_name, "best_params.json")
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"Hyperparameters file not found at {file_path}. Run the tuning script first.")
+    
+    with open(file_path, 'r') as file:
+        return json.load(file)
+
+if MANUAL_PARAMS:
+    # Use lightweight parameters for fast testing
+    lr_params = {"C": 1.0, "tol": 1e-4}
+    cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
+    xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
     if not SKIP_RSF:
-        MODELS.append(("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.3, n_estimators=500, mtry=7, min_node_size=3, max_depth=8, seed=42, n_jobs=-1), 0))
+        rsf_params = {"n_estimators": 50, "mtry": 5, "min_node_size": 10, "max_depth": 4}
 else:
-    MODELS = [
-        ("LR", LogisticRegression(n_jobs=-1, max_iter=2400, C=10000.0, tol=9.999999999999999e-06, random_state=42, class_weight='balanced'), 1),
-        ("CPH", CPHLifelinesWrapper(penalizer=0.01, l1_ratio=0.1), 0),
-        ("XGB", XGBClassifier(subsample=0.7, reg_lambda=1, reg_alpha=0.2, n_estimators=2700, learning_rate=0.008799999999999999, max_depth=3, gamma=0.3, colsample_bytree=0.9, min_child_weight=4, scale_pos_weight=6, random_state=42, n_jobs=-1, device=xgb_device), 1)
-    ]
+    # Load dynamic params from JSON
+    lr_params = load_params("LR")
+    cph_params = load_params("CPH")
+    xgb_params = load_params("XGB")
     if not SKIP_RSF:
-        MODELS.append(("RSF", RangerForestSurvivalWrapper(split_rule='logrank', sample_fraction=0.9000000000000001, n_estimators=600, mtry=9, min_node_size=19, max_depth=11, seed=42, n_jobs=-1), 0))
+        rsf_params = load_params("RSF")
+
+# Merge with static params
+lr_params.update({
+    "n_jobs": -1, 
+    "max_iter": 2400, 
+    "random_state": 42, 
+    "class_weight": 'balanced'
+})
+
+xgb_params.update({
+    "n_jobs": -1, 
+    "random_state": 42, 
+    "device": xgb_device
+})
+
+# CPH requires no additional static parameters
+
+# Initialize the MODELS list using dictionary unpacking (**kwargs)
+# The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
+MODELS = [
+    ("LR", LogisticRegression(**lr_params), 1),
+    ("CPH", CPHLifelinesWrapper(**cph_params), 0),
+    ("XGB", XGBClassifier(**xgb_params), 1)
+]
+
+# Handle RSF conditionally
+if not SKIP_RSF:
+    rsf_params.update({
+        "n_jobs": -1, 
+        "seed": 42
+    })
+    MODELS.append(("RSF", RangerForestSurvivalWrapper(**rsf_params), 0))
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
