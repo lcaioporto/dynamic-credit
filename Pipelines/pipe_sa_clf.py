@@ -158,6 +158,7 @@ TERM60: bool = 0                          # Selects the contract length of the o
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
 START_DATE = pd.to_datetime('2012-09-01')
 FINAL_DATE = pd.to_datetime('2016-03-01')
+FIRST_TEST_DATE = pd.to_datetime('2014-10-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
@@ -320,6 +321,7 @@ class CreditScoringPipeline():
                     strategy_name=strategy_name,
                     strategy_value=strategy_val,
                     start_date=START_DATE,
+                    first_test_date=FIRST_TEST_DATE,
                     final_date=FINAL_DATE,
                     y_gap=Y_GAP,
                     is_sample=self.sample,

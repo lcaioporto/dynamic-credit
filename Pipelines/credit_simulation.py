@@ -9,8 +9,9 @@ import os
 
 class CreditSimulation():
     def __init__(
-            self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, y_gap: int, is_sample: bool, is_term60: bool, defaulter_harm_factor: float,
-            final_date: pd.Timestamp, plot_surv_curve: bool = False, strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
+            self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, first_test_date: pd.Timestamp, y_gap: int,
+            is_sample: bool, is_term60: bool, defaulter_harm_factor: float, final_date: pd.Timestamp, plot_surv_curve: bool = False,
+            strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
             use_cv: bool = True
         ) -> None:
         # Standard data
@@ -33,6 +34,7 @@ class CreditSimulation():
         self.start_date: pd.Timestamp = start_date
         self.start_year: pd.Timestamp = None
         self.start_month: pd.Timestamp = None
+        self.first_test_date: pd.Timestamp = first_test_date
         # Lists
         # List of the model ROC AUC performance in each iteration
         self.AUC_list: list = []
@@ -68,21 +70,15 @@ class CreditSimulation():
         Define initial time parameters according to y_gap and predefined variables.
         '''
         self.X_train_start_date = self.start_date
+        self.y_train_date = self.first_test_date
+        self.X_train_end_date = self.y_train_date - pd.DateOffset(months=self.y_gap)
 
-        # X_TRAIN_INITIAL_SIZE is the minimum value to start the final experiment
-        # The idea is to include the data used to define the hyperparameters in the training
-        # and test in the following month 
-        # Then, the process keeps continuously moving one month to the future - include more one to the train and testing in the following
-        # It is 21 to include initially '2012-09-01' to '2014-05-01' in train and test in '2014-06-01'
-        X_TRAIN_INITIAL_SIZE = 21
-        Y_TRAIN_GAP = self.y_gap
-        if Y_TRAIN_GAP not in [1, 4]:
-            raise ValueError("Invalid y_gap value. It must be either 1 or 4.")
+        if self.X_train_end_date < self.X_train_start_date:
+            raise ValueError(f"FIRST_TEST_DATE ({self.first_test_date.date()}) is too early to accommodate START_DATE ({self.start_date.date()}) and Y_GAP ({self.y_gap}).")
 
-        self.X_train_end_date = self.X_train_start_date + pd.DateOffset(months=X_TRAIN_INITIAL_SIZE-1)
-
-        print(f"X_TRAIN_INITIAL_SIZE: {X_TRAIN_INITIAL_SIZE}, Y_TRAIN_GAP: {Y_TRAIN_GAP}")
-        self.y_train_date = self.X_train_end_date + pd.DateOffset(months=Y_TRAIN_GAP)
+        initial_train_months = (self.X_train_end_date.to_period("M") - self.X_train_start_date.to_period("M")).n + 1
+        print(f"Initial Training Window Size (months): {initial_train_months}, Y_TRAIN_GAP: {self.y_gap}")
+        print(f"First testing iteration will occur on: {self.y_train_date.date()}")
 
         # String auxiliars to print running state
         self.start_year = self.X_train_start_date.year
