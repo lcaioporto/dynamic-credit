@@ -35,15 +35,16 @@ validation_group.add_argument(
     action='store_true', 
     help="Run the tuning using an OOS cross-validation strategy (KFold)."
 )
-parser.add_argument(
+rsf_group = parser.add_mutually_exclusive_group()
+rsf_group.add_argument(
     '--skip_rsf',
     action='store_true',
-    help="Skip the tuning of the Ranger Survival Forest (RSF) model."
+    help="If passed, excludes the computationally expensive RSF model."
 )
-parser.add_argument(
+rsf_group.add_argument(
     '--only_rsf',
     action='store_true',
-    help="Run the tuning ONLY for the Ranger Survival Forest (RSF) model."
+    help="If passed, runs the script ONLY for the Ranger Survival Forest (RSF) model."
 )
 parser.add_argument(
     '--sample',
