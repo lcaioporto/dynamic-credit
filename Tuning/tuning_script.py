@@ -58,7 +58,7 @@ if SKIP_RSF: print("Skipping the RSF model.")
 if SAMPLE: print("Using only a small part of the data for fast testing.")
 TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
 N_JOBS = -1    # Parallellism
-N_ITER = 2
+N_ITER = 100
 
 # Without features: grade, sub_grade and installment
 MODEL_FEATURES = [
