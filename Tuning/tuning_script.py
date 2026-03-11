@@ -41,6 +41,11 @@ parser.add_argument(
     help="Skip the tuning of the Ranger Survival Forest (RSF) model."
 )
 parser.add_argument(
+    '--only_rsf',
+    action='store_true',
+    help="Run the tuning ONLY for the Ranger Survival Forest (RSF) model."
+)
+parser.add_argument(
     '--sample',
     action='store_true',
     help="If passed, only a small part of the data will be used. Useful for fast testing."
@@ -49,14 +54,18 @@ parser.add_argument(
 args = parser.parse_args()
 OOT = args.oot
 SKIP_RSF = args.skip_rsf
+ONLY_RSF = args.only_rsf
 SAMPLE = args.sample
 if OOT:
     print(f"Running tuning with the OOT cross-validation strategy")
 else:
     print(f"Running tuning with the OOS cross-validation strategy")
 if SKIP_RSF: print("Skipping the RSF model.")
+if ONLY_RSF: print("Running ONLY the RSF model.")
 if SAMPLE: print("Using only a small part of the data for fast testing.")
 TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
+if ONLY_RSF:
+    TYPES = [0] # Override to only run SA models if the flag is active
 N_JOBS = -1    # Parallellism
 N_ITER = 100
 
@@ -270,13 +279,18 @@ for is_clf in TYPES:
             ("XGB", preprocessor, XGBClassifier(n_jobs=1, random_state=42, device=xgb_device), xgb_params, roc_auc_scorer),
         ]
     else:
-        combinations = [
-            ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
-        ]
-        if not SKIP_RSF:
-            combinations.append(
+        if ONLY_RSF:
+            combinations = [
                 ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer)
-            )
+            ]
+        else:
+            combinations = [
+                ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
+            ]
+            if not SKIP_RSF:
+                combinations.append(
+                    ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer)
+                )
     # List to save the output (scores)
     res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
     best_params = {}
