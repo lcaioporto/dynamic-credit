@@ -37,10 +37,16 @@ parser.add_argument(
     help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
 )
 # Optional boolean flag for fast execution
-parser.add_argument(
+rsf_group = parser.add_mutually_exclusive_group()
+rsf_group.add_argument(
     '--skip_rsf',
     action='store_true',
-    help="If passed, excludes the computationally expensive RSF model to speed up execution."
+    help="If passed, excludes the computationally expensive RSF model."
+)
+rsf_group.add_argument(
+    '--only_rsf',
+    action='store_true',
+    help="If passed, runs the script ONLY for the Ranger Survival Forest (RSF) model."
 )
 
 parser.add_argument(
@@ -65,6 +71,7 @@ args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
 SKIP_RSF = args.skip_rsf
+ONLY_RSF = args.only_rsf
 SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
@@ -79,6 +86,8 @@ else:
 
 if SKIP_RSF:
     print("Skipping the RSF model.")
+if ONLY_RSF:
+    print("Running ONLY the RSF model.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -104,44 +113,48 @@ def load_params(model_name: str) -> dict:
     with open(file_path, 'r') as file:
         return json.load(file)
 
+MODELS = []
+
 if MANUAL_PARAMS:
     # Use lightweight parameters for fast testing
-    lr_params = {"C": 1.0, "tol": 1e-4}
-    cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
-    xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
+    if not ONLY_RSF:
+        lr_params = {"C": 1.0, "tol": 1e-4}
+        cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
+        xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
     if not SKIP_RSF:
         rsf_params = {"n_estimators": 50, "mtry": 5, "min_node_size": 10, "max_depth": 4}
 else:
     # Load dynamic params from JSON
-    lr_params = load_params("LR")
-    cph_params = load_params("CPH")
-    xgb_params = load_params("XGB")
+    if not ONLY_RSF:
+        lr_params = load_params("LR")
+        cph_params = load_params("CPH")
+        xgb_params = load_params("XGB")
     if not SKIP_RSF:
         rsf_params = load_params("RSF")
 
-# Merge with static params
-lr_params.update({
-    "n_jobs": -1, 
-    "max_iter": 2400, 
-    "random_state": 42, 
-    "class_weight": 'balanced'
-})
+if not ONLY_RSF:
+    # Merge with static params
+    lr_params.update({
+        "n_jobs": -1, 
+        "max_iter": 2400, 
+        "random_state": 42, 
+        "class_weight": 'balanced'
+    })
 
-xgb_params.update({
-    "n_jobs": -1, 
-    "random_state": 42, 
-    "device": xgb_device
-})
+    xgb_params.update({
+        "n_jobs": -1, 
+        "random_state": 42, 
+        "device": xgb_device
+    })
 
-# CPH requires no additional static parameters
+    # CPH requires no additional static parameters
 
-# Initialize the MODELS list using dictionary unpacking (**kwargs)
-# The last value of the tuple is a binary indicating if it is a classifier (1) or a SA model (0)
-MODELS = [
-    ("LR", LogisticRegression(**lr_params), 1),
-    ("CPH", CPHLifelinesWrapper(**cph_params), 0),
-    ("XGB", XGBClassifier(**xgb_params), 1)
-]
+    # Initialize the base MODELS list
+    MODELS.extend([
+        ("LR", LogisticRegression(**lr_params), 1),
+        ("CPH", CPHLifelinesWrapper(**cph_params), 0),
+        ("XGB", XGBClassifier(**xgb_params), 1)
+    ])
 
 # Handle RSF conditionally
 if not SKIP_RSF:
