@@ -17,7 +17,7 @@ from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 from OOTWrappers import TimeCensoredClassifierWrapper, TimeCensoredSurvivalWrapper
-from scipy.stats import randint
+from scipy.stats import loguniform, uniform, randint
 from Pipelines.functions.utils import Utils
 import subprocess
 
@@ -175,7 +175,7 @@ print("Data sucessfully preprocessed!")
 
 # Define train and test dates inside the validation period
 X_train_start_date = pd.to_datetime('2012-09-01')
-X_train_end_date = pd.to_datetime('2014-04-01')
+X_train_end_date = pd.to_datetime('2014-08-01')
 y_train_date = X_train_end_date + pd.DateOffset(months=1) # current date
 test_date = y_train_date
 
@@ -218,8 +218,8 @@ for is_clf in TYPES:
 
     # Hyperparameters grid search
     lr_params = {
-        "model__C": np.logspace(-4, 4, 20), 
-        'model__tol': np.logspace(-5, -1, 5)
+        "model__C": loguniform(1e-4, 1e4),
+        'model__tol': loguniform(1e-5, 1e-1)
     }
     xgb_params = {
         "model__n_estimators": np.arange(100, 10000, 200),
@@ -234,8 +234,8 @@ for is_clf in TYPES:
         "model__min_child_weight": randint(1, 10)
     }
     cph_params = {
-        'model__penalizer': list(np.logspace(-2, 3, 10)),
-        'model__l1_ratio': list(np.linspace(0.1, 0.9, 10))
+        'model__penalizer': loguniform(1e-2, 1e3),
+        'model__l1_ratio': uniform(loc=0.1, scale=0.8)
     }
     n_features = X_train.shape[1]
     rsf_params = {
