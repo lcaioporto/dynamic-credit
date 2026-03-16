@@ -4,10 +4,11 @@ import pandas as pd
 import numpy as np
 
 class TimeCensoredWrapperBase(BaseEstimator):
-    def __init__(self, base_estimator, feature_columns, is_term60=False):
+    def __init__(self, base_estimator, feature_columns, is_term60=False, use_sample_weights=True):
         self.base_estimator = base_estimator
         self.feature_columns = feature_columns
         self.is_term60 = is_term60
+        self.use_sample_weights = use_sample_weights
 
     def fit(self, X, y=None, **kwargs):
         # Determine Observation Date (1 month after the last training sample)
@@ -26,17 +27,18 @@ class TimeCensoredWrapperBase(BaseEstimator):
         fit_params = {}
         
         # Check if the base estimator is a Pipeline
-        if hasattr(self.estimator_, 'named_steps'):
-            # Find the step name that accepts weights (classifier, model, or sa)
-            for step_name in ['model', 'classifier', 'sa']:
-                if step_name in self.estimator_.named_steps:
-                    fit_params[f'{step_name}__sample_weight'] = weights
-                    break
-        else:
-            fit_params['sample_weight'] = weights
+        if self.use_sample_weights:
+            if hasattr(self.estimator_, 'named_steps'):
+                # Find the step name that accepts weights (classifier, model, or sa)
+                for step_name in ['model', 'classifier', 'sa']:
+                    if step_name in self.estimator_.named_steps:
+                        fit_params[f'{step_name}__sample_weight'] = weights
+                        break
+            else:
+                fit_params['sample_weight'] = weights
 
         # Fit the inner model
-        self.estimator_.fit(X_clean, y_censored) #, **fit_params)
+        self.estimator_.fit(X_clean, y_censored, **fit_params)
         return self
 
     def predict(self, X):

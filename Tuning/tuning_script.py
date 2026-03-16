@@ -51,12 +51,18 @@ parser.add_argument(
     action='store_true',
     help="If passed, only a small part of the data will be used. Useful for fast testing."
 )
+parser.add_argument(
+    '--no_sw',
+    action='store_true',
+    help="If passed, sample weights will be ignored during training."
+)
 
 args = parser.parse_args()
 OOT = args.oot
 SKIP_RSF = args.skip_rsf
 ONLY_RSF = args.only_rsf
 SAMPLE = args.sample
+NO_SW = args.no_sw
 if OOT:
     print(f"Running tuning with the OOT cross-validation strategy")
 else:
@@ -64,6 +70,7 @@ else:
 if SKIP_RSF: print("Skipping the RSF model.")
 if ONLY_RSF: print("Running ONLY the RSF model.")
 if SAMPLE: print("Using only a small part of the data for fast testing.")
+if NO_SW: print("Skipping sample weights during training.")
 TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
 if ONLY_RSF:
     TYPES = [0] # Override to only run SA models if the flag is active
@@ -311,13 +318,15 @@ for is_clf in TYPES:
                 final_estimator = TimeCensoredClassifierWrapper(
                     base_estimator=base_pipeline,
                     feature_columns=MODEL_FEATURES,
-                    is_term60=False
+                    is_term60=False,
+                    use_sample_weights=not NO_SW
                 )
             else:
                 final_estimator = TimeCensoredSurvivalWrapper(
                     base_estimator=base_pipeline,
                     feature_columns=MODEL_FEATURES,
-                    is_term60=False
+                    is_term60=False,
+                    use_sample_weights=not NO_SW
                 )
             new_params = {f"base_estimator__{k}": v for k, v in params.items()}
 
@@ -360,7 +369,10 @@ for is_clf in TYPES:
         if OOT:
             rs.fit(X_fit, y_fit, groups=groups_cv)
         else:
-            rs.fit(X_fit, y_fit) # , model__sample_weight=weights_fit)
+            if not NO_SW:
+                rs.fit(X_fit, y_fit, model__sample_weight=weights_fit)
+            else:
+                rs.fit(X_fit, y_fit)
         
         print("Fitting finished!")
 
