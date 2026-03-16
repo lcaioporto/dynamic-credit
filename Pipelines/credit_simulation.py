@@ -12,10 +12,11 @@ class CreditSimulation():
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, first_test_date: pd.Timestamp, y_gap: int,
             is_sample: bool, is_term60: bool, defaulter_harm_factor: float, final_date: pd.Timestamp, plot_surv_curve: bool = False,
             strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
-            use_cv: bool = True
+            use_cv: bool = True, use_sw: bool = True
         ) -> None:
         # Standard data
         self.use_cv = use_cv
+        self.use_sw = use_sw
         self.is_sample = is_sample
         self.strategy_name: str = strategy_name 
         self.strategy_value: float | int = strategy_value
@@ -206,9 +207,9 @@ class CreditSimulation():
 
             # Choose technique to define the credit scores
             if self.is_sa:
-                self.model.apply_ausc_output(use_cv=self.use_cv)
+                self.model.apply_ausc_output(use_cv=self.use_cv, use_sw=self.use_sw)
             else:
-                self.model.apply_output(use_cv=self.use_cv)
+                self.model.apply_output(use_cv=self.use_cv, use_sw=self.use_sw)
             
             print("Fitting and predicting finished!")
 

@@ -211,7 +211,7 @@ class ClfModel():
         self.y_test = np.ravel(y_test[['label']])
         self.y_test_true = self.y_test
 
-    def apply_output(self, use_cv: bool = True, n_splits: int = 3) -> None:
+    def apply_output(self, use_cv: bool = True, n_splits: int = 3, use_sw: bool = True) -> None:
         '''
         Fit the pipeline and return the predicted probabilities.
         If use_cv is True, generates out-of-fold predictions for the train set.
@@ -230,19 +230,30 @@ class ClfModel():
                 y_cv_train = self.y_train[train_idx]
                 X_cv_val = self.X_train.iloc[val_idx]
                 
-                cv_pipeline.fit(X_cv_train, y_cv_train)
+                fit_params = {}
+                if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                    fit_params['model__sample_weight'] = self.sample_weights.iloc[train_idx].to_numpy()
+                
+                cv_pipeline.fit(X_cv_train, y_cv_train, **fit_params)
                 self.y_train_scores[val_idx] = cv_pipeline.predict_proba(X_cv_val)[:, 1]
                 
             self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
             
             print("Fitting final model on full train data...")
-            self.pipeline.fit(self.X_train, self.y_train)
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
+            
             self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]
 
         else:
             print("Fitting model on full train data without CV...")
-            self.pipeline.fit(self.X_train, self.y_train)
-            
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
+
             self.y_train_scores = self.pipeline.predict_proba(self.X_train)[:, 1]
             self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
             self.y_test_scores = self.pipeline.predict_proba(self.X_test)[:, 1]

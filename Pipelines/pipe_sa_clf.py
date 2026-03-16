@@ -67,6 +67,12 @@ parser.add_argument(
     help="If passed, uses a hardcoded set of manual hyperparameters for fast testing instead of reading from JSON files."
 )
 
+parser.add_argument(
+    '--no_sw',
+    action='store_true',
+    help="If passed, ignores sample weights during model training. Otherwise, sample weights are applied by default."
+)
+
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
@@ -75,9 +81,11 @@ ONLY_RSF = args.only_rsf
 SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
+USE_SW = not args.no_sw
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
+print(f"Sample Weights: {'Enabled' if USE_SW else 'Disabled'}")
 print(f"Hyperparameters Source: {'Manual (Fast Test)' if MANUAL_PARAMS else 'JSON Tuning Files'}")
 if TOP_X_PERCENT is False:
     print("Running final experiment for all Threshold Strategies.")
@@ -341,7 +349,8 @@ class CreditScoringPipeline():
                     is_term60=TERM60,
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
                     out_dir_root=OUT_DIR_ROOT,
-                    use_cv=USE_CV
+                    use_cv=USE_CV,
+                    use_sw=USE_SW
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

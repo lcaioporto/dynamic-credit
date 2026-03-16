@@ -294,7 +294,7 @@ class SAModel():
         y_func = np.array([q.y for q in pred_surv[:self.n_surv_func,]])
         return (x_func, y_func)
 
-    def apply_ausc_output(self,use_cv: bool = True, n_splits: int = 3) -> None:
+    def apply_ausc_output(self,use_cv: bool = True, n_splits: int = 3, use_sw: bool = True) -> None:
         '''
         Fit the SA pipeline and generate area-under-survival-curve scores.
         If use_cv is True, generates out-of-fold predictions for the train set.
@@ -313,7 +313,10 @@ class SAModel():
                 y_cv_train = self.y_train[train_idx]
                 X_cv_val = self.X_train.iloc[val_idx]
                 
-                cv_pipeline.fit(X_cv_train, y_cv_train)
+                fit_params = {}
+                if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                    fit_params['model__sample_weight'] = self.sample_weights.iloc[train_idx].to_numpy()
+                cv_pipeline.fit(X_cv_train, y_cv_train, **fit_params)
                 
                 cv_model = cv_pipeline.named_steps['model']
                 X_cv_val_transformed = cv_pipeline.named_steps["preprocessor"].transform(X_cv_val)
@@ -332,11 +335,16 @@ class SAModel():
             self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
 
             print("Fitting final model on full train data...")
-            self.pipeline.fit(self.X_train, self.y_train)
-
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
         else:
             print("Fitting final model on full train data without CV...")
-            self.pipeline.fit(self.X_train, self.y_train)
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
             
             model = self.pipeline.named_steps['model']
             X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
