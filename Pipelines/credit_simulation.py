@@ -13,13 +13,15 @@ class CreditSimulation():
             is_sample: bool, is_term60: bool, defaulter_harm_factor: float, final_date: pd.Timestamp, plot_surv_curve: bool = False,
             strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
             use_cv: bool = True, use_sw: bool = True,
-            dynamic_tune: bool = False, oot: bool = False
+            dynamic_tune: bool = False, oot: bool = False,
+            manual_params: bool = False
         ) -> None:
         # Standard data
         self.dynamic_tune = dynamic_tune
         self.oot = oot
         self.use_cv = use_cv
         self.use_sw = use_sw
+        self.manual_params = manual_params
         self.is_sample = is_sample
         self.strategy_name: str = strategy_name 
         self.strategy_value: float | int = strategy_value
@@ -140,6 +142,11 @@ class CreditSimulation():
             'model_name': self.model.name,
             'y_gap': self.y_gap,
             'is_sample': self.is_sample,
+            'use_cv': self.use_cv,
+            'use_sw': self.use_sw,
+            'dynamic_tune': self.dynamic_tune,
+            'oot': self.oot,
+            'manual_params': self.manual_params,
             'is_term60': self.is_term60,
             'defaulter_harm_factor': self.defaulter_harm_factor,
             'strategy_name': self.strategy_name,

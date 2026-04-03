@@ -366,7 +366,8 @@ class CreditScoringPipeline():
                     use_cv=USE_CV,
                     use_sw=USE_SW,
                     dynamic_tune=DYNAMIC_TUNE,
-                    oot=OOT
+                    oot=OOT,
+                    manual_params=MANUAL_PARAMS
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
