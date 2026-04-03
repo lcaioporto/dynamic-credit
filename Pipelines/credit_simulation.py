@@ -12,9 +12,12 @@ class CreditSimulation():
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, first_test_date: pd.Timestamp, y_gap: int,
             is_sample: bool, is_term60: bool, defaulter_harm_factor: float, final_date: pd.Timestamp, plot_surv_curve: bool = False,
             strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
-            use_cv: bool = True, use_sw: bool = True
+            use_cv: bool = True, use_sw: bool = True,
+            dynamic_tune: bool = False, oot: bool = False
         ) -> None:
         # Standard data
+        self.dynamic_tune = dynamic_tune
+        self.oot = oot
         self.use_cv = use_cv
         self.use_sw = use_sw
         self.is_sample = is_sample
@@ -192,6 +195,24 @@ class CreditSimulation():
 
             # Define train/test data
             self.model.set_train_data(self.X_train_start_date, self.X_train_end_date, self.y_train_date, is_term60=self.is_term60)
+
+            if self.dynamic_tune:
+                print(f"Initiating Dynamic Hyperparameter Tuning for {self.model.name}...")
+                from dynamic_tuning import run_dynamic_tuning
+                
+                best_params = run_dynamic_tuning(
+                    model_instance=self.model,
+                    X_start_date=self.X_train_start_date,
+                    X_end_date=self.X_train_end_date,
+                    is_clf=not self.is_sa,
+                    oot=self.oot,
+                    use_sw=self.use_sw,
+                    n_iter=50
+                )
+                print(f"Best params found: {best_params}")
+                # Apply the best parameters strictly to the current window's pipeline
+                self.model.pipeline.set_params(**best_params)
+            
             # Set test data
             self.model.set_test_data(test_date)
 

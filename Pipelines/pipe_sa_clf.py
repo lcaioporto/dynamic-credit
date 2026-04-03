@@ -36,17 +36,21 @@ parser.add_argument(
     action='store_true',
     help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
 )
-# Optional boolean flag for fast execution
-rsf_group = parser.add_mutually_exclusive_group()
-rsf_group.add_argument(
+model_filter_group = parser.add_mutually_exclusive_group()
+model_filter_group.add_argument(
     '--skip_rsf',
     action='store_true',
     help="If passed, excludes the computationally expensive RSF model."
 )
-rsf_group.add_argument(
+model_filter_group.add_argument(
     '--only_rsf',
     action='store_true',
     help="If passed, runs the script ONLY for the Ranger Survival Forest (RSF) model."
+)
+model_filter_group.add_argument(
+    '--only_lr',
+    action='store_true',
+    help="If passed, runs the script ONLY for the Logistic Regression (LR) model."
 )
 
 parser.add_argument(
@@ -73,20 +77,28 @@ parser.add_argument(
     help="If passed, ignores sample weights during model training. Otherwise, sample weights are applied by default."
 )
 
+parser.add_argument(
+    '--dynamic_tune',
+    action='store_true',
+    help="If passed, ignores static JSON tuning files and performs dynamic hyperparameter tuning at each month of the sliding window."
+)
+
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
 SKIP_RSF = args.skip_rsf
 ONLY_RSF = args.only_rsf
+ONLY_LR = args.only_lr
 SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
 USE_SW = not args.no_sw
+DYNAMIC_TUNE = args.dynamic_tune
 
+print(f"Dynamic Tuning: {'Enabled' if DYNAMIC_TUNE else 'Disabled'}")
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
 print(f"Sample Weights: {'Enabled' if USE_SW else 'Disabled'}")
-print(f"Hyperparameters Source: {'Manual (Fast Test)' if MANUAL_PARAMS else 'JSON Tuning Files'}")
 if TOP_X_PERCENT is False:
     print("Running final experiment for all Threshold Strategies.")
 else:
@@ -96,6 +108,8 @@ if SKIP_RSF:
     print("Skipping the RSF model.")
 if ONLY_RSF:
     print("Running ONLY the RSF model.")
+if ONLY_LR:
+    print("Running ONLY the Logistic Regression (LR) model.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -123,21 +137,24 @@ def load_params(model_name: str) -> dict:
 
 MODELS = []
 
-if MANUAL_PARAMS:
+if MANUAL_PARAMS or DYNAMIC_TUNE:
     # Use lightweight parameters for fast testing
+    # dynamic_tune will overwrite these at each step anyway
     if not ONLY_RSF:
         lr_params = {"C": 1.0, "tol": 1e-4}
-        cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
-        xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
-    if not SKIP_RSF:
+        if not ONLY_LR:
+            cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
+            xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
+    if not SKIP_RSF and not ONLY_LR:
         rsf_params = {"n_estimators": 50, "mtry": 5, "min_node_size": 10, "max_depth": 4}
 else:
     # Load dynamic params from JSON
     if not ONLY_RSF:
         lr_params = load_params("LR")
-        cph_params = load_params("CPH")
-        xgb_params = load_params("XGB")
-    if not SKIP_RSF:
+        if not ONLY_LR:
+            cph_params = load_params("CPH")
+            xgb_params = load_params("XGB")
+    if not SKIP_RSF and not ONLY_LR:
         rsf_params = load_params("RSF")
 
 if not ONLY_RSF:
@@ -148,24 +165,21 @@ if not ONLY_RSF:
         "random_state": 42, 
         "class_weight": 'balanced'
     })
-
-    xgb_params.update({
-        "n_jobs": -1, 
-        "random_state": 42, 
-        "device": xgb_device
-    })
-
-    # CPH requires no additional static parameters
-
-    # Initialize the base MODELS list
-    MODELS.extend([
-        ("LR", LogisticRegression(**lr_params), 1),
-        ("CPH", CPHLifelinesWrapper(**cph_params), 0),
-        ("XGB", XGBClassifier(**xgb_params), 1)
-    ])
+    MODELS.append(("LR", LogisticRegression(**lr_params), 1))
+    if not ONLY_LR:
+        xgb_params.update({
+            "n_jobs": -1, 
+            "random_state": 42, 
+            "device": xgb_device
+        })
+        
+        MODELS.extend([
+            ("CPH", CPHLifelinesWrapper(**cph_params), 0),
+            ("XGB", XGBClassifier(**xgb_params), 1)
+        ])
 
 # Handle RSF conditionally
-if not SKIP_RSF:
+if not SKIP_RSF and not ONLY_LR:
     rsf_params.update({
         "n_jobs": -1, 
         "seed": 42
@@ -179,7 +193,7 @@ TERM60: bool = 0                          # Selects the contract length of the o
 DEFAULTER_HARM_FACTOR = 1                 # Includes a multiplier to the prejudice caused by defaulters
 START_DATE = pd.to_datetime('2012-09-01')
 FINAL_DATE = pd.to_datetime('2016-03-01')
-FIRST_TEST_DATE = pd.to_datetime('2014-10-01')
+FIRST_TEST_DATE = pd.to_datetime('2015-09-01')
 # Y_GAP is the possible time gap (in months) between the end of the X_train vector and the date in which y_train is defined
 # Values must be either 1 or 4
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
@@ -350,7 +364,9 @@ class CreditScoringPipeline():
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
                     out_dir_root=OUT_DIR_ROOT,
                     use_cv=USE_CV,
-                    use_sw=USE_SW
+                    use_sw=USE_SW,
+                    dynamic_tune=DYNAMIC_TUNE,
+                    oot=OOT
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()
