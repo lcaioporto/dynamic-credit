@@ -25,7 +25,7 @@ def run_dynamic_tuning(model_instance, X_start_date, X_end_date, is_clf, oot=Tru
         }
     elif model_name == "XGB":
         params = {
-            "model__n_estimators": np.arange(100, 2000, 200), # Slightly reduced max for dynamic speed
+            "model__n_estimators": np.arange(100, 10000, 200),
             "model__max_depth": [2, 3, 5, 7, 9],
             "model__learning_rate": np.arange(1e-04, 1e-02 + 1e-05, 3e-04),
             "model__subsample": [0.7, 0.8, 0.9],
@@ -70,6 +70,8 @@ def run_dynamic_tuning(model_instance, X_start_date, X_end_date, is_clf, oot=Tru
         mask_train = (model_instance.data['issue_d'] >= X_start_date) & \
                      (model_instance.data['issue_d'] <= X_end_date)
         X_raw = model_instance.data.loc[mask_train].copy()
+        
+        X_raw = X_raw.sort_values(by=['issue_d', 'id'])
         
         # Build groups
         date_values = np.sort(X_raw["issue_d"].unique())
