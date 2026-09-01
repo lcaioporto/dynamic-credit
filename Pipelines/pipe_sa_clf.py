@@ -311,7 +311,8 @@ class CreditScoringPipeline():
             
                 val_str = f"top{int(strategy_val*100)}" if strategy_name == "top_x" else f"ts{strategy_val}"
                 mode_str = "OOT" if OOT else "OOS"
-                OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}'
+                sw_str = "with_sw" if USE_SW else "no_sw"
+                OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}/{sw_str}'
 
                 # Define the preprocessor pipeline
                 if is_clf:
