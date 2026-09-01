@@ -138,6 +138,7 @@ class CreditSimulation():
             'y_gap': self.y_gap,
             'is_sample': self.is_sample,
             'is_term60': self.is_term60,
+            'use_sw': self.use_sw,
             'defaulter_harm_factor': self.defaulter_harm_factor,
             'strategy_name': self.strategy_name,
             'strategy_value': self.strategy_value,
