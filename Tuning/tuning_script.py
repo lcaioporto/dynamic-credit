@@ -202,6 +202,11 @@ if OOT:
 else:
     output_dir_root = "Tuning/tuning_out/OOS"
 
+if NO_SW:
+    output_dir_root = f"{output_dir_root}/no_sw"
+else:
+    output_dir_root = f"{output_dir_root}/with_sw"
+
 # Ensure the output directory exist
 os.makedirs(f"{output_dir_root}", exist_ok=True)
 

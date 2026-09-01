@@ -110,7 +110,8 @@ except Exception:
 xgb_device = 'cuda' if gpu_available else 'cpu'
 
 mode_str = "OOT" if OOT else "OOS"
-tuning_dir = f"Tuning/tuning_out/{mode_str}"
+sw_str = "with_sw" if USE_SW else "no_sw"
+tuning_dir = f"Tuning/tuning_out/{mode_str}/{sw_str}"
 
 def load_params(model_name: str) -> dict:
     """Helper function to load the tuned hyper-parameters from JSON."""
