@@ -1,67 +1,123 @@
 '''
-This script generates performance visualizations for the models executed in the final pipeline: Logistic Regression, Cox Proportional Hazards, XGBoost, and Random Survival Forest. 
-By reading data from Postprocess/final_run_out/, it produces a set of plots tracking five metrics: monthly profit, cumulative profit, profitability, acceptance rate, and ROC AUC. 
-These metrics are analyzed across all iterations for five distinct threshold definition strategies (Profit Maximization, Profitability Maximization, Betas Profit Method, FPR Equals FNR Method and Betas Profitability Method).
-The graphics are created under a new directory Postprocess/final_run_graphics/.
+Generates the comparison plots for the models run by the final pipeline.
+
+It discovers whatever exists under Postprocess/final_run_out/ instead of assuming a
+fixed set of models and strategies, because the output layout carries several axes now:
+validation mode, model, threshold strategy, sample-weight setting, and -- for
+context-limited models such as TabICL -- the context fraction. A run that only covers
+part of that space still plots.
+
+One figure per metric per threshold strategy, one line per model, so that models are
+compared against each other and against the baseline of accepting everyone.
+
+The graphics are written to Postprocess/final_run_graphics/.
 '''
 
+import argparse
 import json
-import matplotlib.pyplot as plt
 import os
+from pathlib import Path
 
-# Load data from the four JSON files
-thresholds = ['t0', 't1', 't2', 't3', 't4']
-data = {}
-models_dirs = ["LR", "CPH", "XGB", "RSF"]
-models_names = ["LR", "CPH", "XGB", "RSF"]
-models_fig_name = ["LR", "CPH", "XGB", "RSF"]
-features = ["model_monthly_profits", "model_cumulative_profits", "model_profitability_values", "acceptance_rate_values", "ROC_AUC_values"]
-baseline_features = ["baseline_monthly_profits", "baseline_cumulative_profits", "baseline_profitability_values", "", ""]
-feature_y_axis_label = ["Monthly Profit", "Cumulative Profit", "Profitability", "Acceptance Rate", "ROC AUC"]
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
-# Define labels for each threshold
-threshold_labels = {
-    't0': "Profit Maximization",
-    't1': "Profitability Maximization",
-    't2': "Betas Profit Method",
-    't3': "FPR Equals FNR Method",
-    't4': "Betas Profitability Method"
+OUT_ROOT = Path("Postprocess/final_run_out")
+FIG_ROOT = Path("Postprocess/final_run_graphics")
+
+# metric key -> (baseline key or None, y-axis label)
+METRICS = {
+    "model_monthly_profits":        ("baseline_monthly_profits",        "Monthly profit"),
+    "model_cumulative_profits":     ("baseline_cumulative_profits",     "Cumulative profit"),
+    "model_profitability_values":   ("baseline_profitability_values",   "Profitability"),
+    "model_sim_monthly_profits":    ("baseline_sim_monthly_profits",    "Simulated monthly profit"),
+    "model_sim_cumulative_profits": ("baseline_sim_cumulative_profits", "Simulated cumulative profit"),
+    "acceptance_rate_values":       (None,                              "Acceptance rate"),
+    "ROC_AUC_values":               (None,                              "ROC AUC"),
+    "thresholds":                   (None,                              "Threshold"),
 }
 
-for i in range(len(features)):
-    feature = features[i]
-    baseline_feature = baseline_features[i]
-    y_axis_label = feature_y_axis_label[i]
-    for model_dir, model_name, model_fig_name in zip(models_dirs, models_names, models_fig_name):
-        for threshold in thresholds:
-            filepath = f"Postprocess/final_run_out/{model_dir}/{threshold}/{model_name}_output.json"
-            with open(filepath, 'r') as file:
-                data[threshold] = json.load(file)
+STRATEGY_LABELS = {
+    "ts0": "Profit maximization",
+    "ts1": "Profitability maximization",
+    "ts2": "Betas profit method",
+    "ts3": "FPR equals FNR method",
+    "ts4": "Betas profitability method",
+}
 
-        # Extract cumulative profits for each threshold and the baseline
-        feat_vals = {threshold: data[threshold][feature] for threshold in thresholds}
-        if baseline_feature != "":
-            baseline_feat_vals = data['t0'][baseline_feature]  # Baseline is the same for all
 
-        # Plot the cumulative profits
-        plt.figure(figsize=(10, 6))
+def discover(mode: str, sw: str) -> dict[str, list[tuple[str, dict]]]:
+    """
+    Walk the output tree and group runs by threshold strategy.
 
-        for threshold in thresholds:
-            plt.plot(feat_vals[threshold], label=threshold_labels[threshold])
+    Returns:
+        {strategy_dir: [(label, output_dict), ...]} where label names the model, plus
+        the context fraction when the directory carries one.
+    """
+    runs: dict[str, list[tuple[str, dict]]] = {}
+    root = OUT_ROOT / mode
+    if not root.is_dir():
+        raise FileNotFoundError(
+            f"No results under {root}. Run Pipelines/pipe_sa_clf.py first."
+        )
 
-        if baseline_feature != "":
-            plt.plot(baseline_feat_vals, label="Baseline", linestyle="--", color="black")
+    for path in sorted(root.glob("*/*/*/**/*_output.json")):
+        parts = path.relative_to(root).parts
+        model, strategy, sw_dir = parts[0], parts[1], parts[2]
+        if sw_dir != sw:
+            continue
+        # Context-limited models add one more level, e.g. .../with_sw/n50/
+        extra = parts[3:-1]
+        label = f"{model} ({'/'.join(extra)})" if extra else model
+        with open(path) as file:
+            runs.setdefault(strategy, []).append((label, json.load(file)))
+    return runs
 
-        # Add labels, title, and legend
-        plt.xlabel("Months")
-        plt.ylabel(y_axis_label)
-        plt.title(f"{y_axis_label} by Threshold Definition Strategy for {model_fig_name} model")
-        plt.legend()
-        plt.grid(True)
-        
-        # Save the plot
-        output_dir = f"Postprocess/final_run_graphics/{model_dir}/"
-        os.makedirs(output_dir, exist_ok=True)
-        output_path = f"{output_dir}/{model_name}_{feature}.png"
-        plt.savefig(output_path, dpi=300)
-        plt.tight_layout()
+
+def plot(mode: str, sw: str) -> None:
+    runs = discover(mode, sw)
+    if not runs:
+        raise FileNotFoundError(f"No runs matched mode={mode}, sample weights={sw}.")
+
+    out_dir = FIG_ROOT / mode / sw
+    os.makedirs(out_dir, exist_ok=True)
+    written = 0
+
+    for strategy, entries in sorted(runs.items()):
+        strategy_name = STRATEGY_LABELS.get(strategy, strategy)
+        for metric, (baseline_key, y_label) in METRICS.items():
+            present = [(lbl, d) for lbl, d in entries if metric in d]
+            if not present:
+                continue
+
+            fig, ax = plt.subplots(figsize=(10, 6))
+            for label, data in sorted(present):
+                ax.plot(data[metric], label=label, marker="o", markersize=3)
+
+            # The baseline -- accepting every applicant -- does not depend on the model
+            if baseline_key and baseline_key in present[0][1]:
+                ax.plot(present[0][1][baseline_key], label="Baseline (accept all)",
+                        linestyle="--", color="black")
+
+            ax.set_xlabel("Iteration (months)")
+            ax.set_ylabel(y_label)
+            ax.set_title(f"{y_label} by model — {strategy_name} ({mode}, {sw})")
+            ax.legend()
+            ax.grid(True, alpha=0.3)
+            fig.tight_layout()
+            fig.savefig(out_dir / f"{strategy}_{metric}.png", dpi=150)
+            plt.close(fig)
+            written += 1
+
+    models = sorted({lbl for entries in runs.values() for lbl, _ in entries})
+    print(f"{written} figures written to {out_dir}")
+    print(f"strategies: {', '.join(sorted(runs))}")
+    print(f"models: {', '.join(models)}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Plot the final run results")
+    parser.add_argument("--mode", default="OOT", choices=["OOT", "OOS"])
+    parser.add_argument("--sw", default="with_sw", choices=["with_sw", "no_sw"])
+    args = parser.parse_args()
+    plot(args.mode, args.sw)
