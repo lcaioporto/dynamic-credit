@@ -373,3 +373,97 @@ class SAModel():
         
         self.y_test_scores = Utils.min_max_normalization(test_probs)
         self.y_test_scores = 1 - self.y_test_scores
+    
+    @staticmethod
+    def ausc_custom_scorer_xgb_aft(
+        pipeline, X: pd.DataFrame, y_true: np.ndarray
+    ) -> float:
+        '''
+        Custom scorer for XGBoost AFT Survival models.
+        '''
+        if hasattr(pipeline, "estimator_") and hasattr(pipeline, "feature_columns"):
+            # It is the TimeCensoredSurvivalWrapper (OOT)
+            real_pipeline = pipeline.estimator_
+            X_input = X[pipeline.feature_columns].copy()
+        else:
+            # It is a standard Pipeline (OOS)
+            real_pipeline = pipeline
+            X_input = X
+        
+        model = real_pipeline.named_steps['model']
+        X_transformed = real_pipeline.named_steps["preprocessor"].transform(X_input)
+        
+        # XGBoost AFT directly outputs expected survival time
+        train_probs = model.predict_expected_survival_time(X_transformed)
+        
+        y_scores = Utils.min_max_normalization(train_probs)
+        y_scores = 1 - y_scores
+        y_true = np.where(y_true['status'], 1, 0)
+        score = roc_auc_score(y_true, y_scores)
+        return score
+
+    def apply_ausc_output_xgb_aft(self, use_cv: bool = True, n_splits: int = 3, use_sw: bool = True) -> None:
+        '''
+        Fit the XGBoost AFT pipeline and generate predictions.
+        '''
+        if use_cv:
+            print(f"Running {n_splits}-fold CV to generate out-of-fold train scores for XGB AFT...")
+            self.y_train_scores = np.zeros(len(self.y_train))
+            
+            status_array = self.y_train['status']
+            skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+            
+            for train_idx, val_idx in skf.split(self.X_train, status_array):
+                cv_pipeline = clone(self.pipeline)
+                X_cv_train = self.X_train.iloc[train_idx]
+                y_cv_train = self.y_train[train_idx]
+                X_cv_val = self.X_train.iloc[val_idx]
+                
+                fit_params = {}
+                if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                    fit_params['model__sample_weight'] = self.sample_weights.iloc[train_idx].to_numpy()
+                cv_pipeline.fit(X_cv_train, y_cv_train, **fit_params)
+                
+                cv_model = cv_pipeline.named_steps['model']
+                X_cv_val_transformed = cv_pipeline.named_steps["preprocessor"].transform(X_cv_val)
+                
+                val_probs = cv_model.predict_expected_survival_time(X_cv_val_transformed)
+                self.y_train_scores[val_idx] = val_probs
+                
+            self.y_train_scores = Utils.min_max_normalization(self.y_train_scores)
+            self.y_train_scores = 1 - self.y_train_scores
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+
+            print("Fitting final model on full train data...")
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
+        else:
+            print("Fitting final model on full train data without CV...")
+            fit_params_full = {}
+            if use_sw and hasattr(self, 'sample_weights') and self.sample_weights is not None:
+                fit_params_full['model__sample_weight'] = self.sample_weights.to_numpy()
+            self.pipeline.fit(self.X_train, self.y_train, **fit_params_full)
+            
+            model = self.pipeline.named_steps['model']
+            X_train_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_train)
+            
+            train_probs = model.predict_expected_survival_time(X_train_transformed)
+            
+            self.y_train_scores = Utils.min_max_normalization(train_probs)
+            self.y_train_scores = 1 - self.y_train_scores
+            self.y_train_scores_ended_loans = self.y_train_scores[self.ended_loans_mask]
+
+        # Testing Data Predict
+        model = self.pipeline.named_steps['model']
+        X_test_transformed = self.pipeline.named_steps["preprocessor"].transform(self.X_test)
+        
+        test_probs = model.predict_expected_survival_time(X_test_transformed)
+        
+        self.y_test_scores = Utils.min_max_normalization(test_probs)
+        self.y_test_scores = 1 - self.y_test_scores
+
+    def get_surv_curve_sample_xgb_aft(self) -> tuple[np.ndarray, np.ndarray]:
+        # XGBoost AFT doesn't provide a survival curve API
+        return np.array([]), np.array([])

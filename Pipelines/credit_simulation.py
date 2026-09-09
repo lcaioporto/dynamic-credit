@@ -209,7 +209,10 @@ class CreditSimulation():
 
             # Choose technique to define the credit scores
             if self.is_sa:
-                self.model.apply_ausc_output(use_cv=self.use_cv, use_sw=self.use_sw)
+                if self.model.name == "XGB_AFT":
+                    self.model.apply_ausc_output_xgb_aft(use_cv=self.use_cv, use_sw=self.use_sw)
+                else:
+                    self.model.apply_ausc_output(use_cv=self.use_cv, use_sw=self.use_sw)
             else:
                 self.model.apply_output(use_cv=self.use_cv, use_sw=self.use_sw)
             
@@ -331,9 +334,15 @@ class CreditSimulation():
 
             if self.plot_surv_curve and self.is_sa:
                 if count == 0:
-                    self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample()
+                    if self.model.name == "XGB_AFT":
+                        self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample_xgb_aft()
+                    else:
+                        self.surv_x1, self.surv_y1 = self.model.get_surv_curve_sample()
                 elif self.y_train_date == self.final_date:
-                    self.surv_x2, self.surv_y2 = self.model.get_surv_curve_sample()
+                    if self.model.name == "XGB_AFT":
+                        self.surv_x2, self.surv_y2 = self.model.get_surv_curve_sample_xgb_aft()
+                    else:
+                        self.surv_x2, self.surv_y2 = self.model.get_surv_curve_sample()
 
             count += 1
             print(f'Progress: {count}/{N_ITERATIONS}')

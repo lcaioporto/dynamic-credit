@@ -6,7 +6,7 @@ from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
-from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
+from Pipelines.functions.xgboost_aft_wrapper import XGBoostAFTSurvivalWrapper
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 import time
@@ -37,16 +37,16 @@ parser.add_argument(
     help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
 )
 # Optional boolean flag for fast execution
-rsf_group = parser.add_mutually_exclusive_group()
-rsf_group.add_argument(
-    '--skip_rsf',
+xgbaft_group = parser.add_mutually_exclusive_group()
+xgbaft_group.add_argument(
+    '--skip_xgb_aft',
     action='store_true',
-    help="If passed, excludes the computationally expensive RSF model."
+    help="If passed, excludes the computationally expensive XGB_AFT model."
 )
-rsf_group.add_argument(
-    '--only_rsf',
+xgbaft_group.add_argument(
+    '--only_xgb_aft',
     action='store_true',
-    help="If passed, runs the script ONLY for the Ranger Survival Forest (RSF) model."
+    help="If passed, runs the script ONLY for the Ranger Survival Forest (XGB_AFT) model."
 )
 
 parser.add_argument(
@@ -76,8 +76,8 @@ parser.add_argument(
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
-SKIP_RSF = args.skip_rsf
-ONLY_RSF = args.only_rsf
+SKIP_XGB_AFT = args.skip_xgb_aft
+ONLY_XGB_AFT = args.only_xgb_aft
 SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
@@ -92,10 +92,10 @@ if TOP_X_PERCENT is False:
 else:
     print(f"Running final experiment with a fixed acceptance strategy of top X%.")
 
-if SKIP_RSF:
-    print("Skipping the RSF model.")
-if ONLY_RSF:
-    print("Running ONLY the RSF model.")
+if SKIP_XGB_AFT:
+    print("Skipping the XGB_AFT model.")
+if ONLY_XGB_AFT:
+    print("Running ONLY the XGB_AFT model.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -126,22 +126,22 @@ MODELS = []
 
 if MANUAL_PARAMS:
     # Use lightweight parameters for fast testing
-    if not ONLY_RSF:
+    if not ONLY_XGB_AFT:
         lr_params = {"C": 1.0, "tol": 1e-4}
         cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
         xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
-    if not SKIP_RSF:
-        rsf_params = {"n_estimators": 50, "mtry": 5, "min_node_size": 10, "max_depth": 4}
+    if not SKIP_XGB_AFT:
+        xgbaft_params = {"n_estimators": 50, "learning_rate": 0.1, "max_depth": 4, "aft_loss_distribution": "normal"}
 else:
     # Load dynamic params from JSON
-    if not ONLY_RSF:
+    if not ONLY_XGB_AFT:
         lr_params = load_params("LR")
         cph_params = load_params("CPH")
         xgb_params = load_params("XGB")
-    if not SKIP_RSF:
-        rsf_params = load_params("RSF")
+    if not SKIP_XGB_AFT:
+        xgbaft_params = load_params("XGB_AFT")
 
-if not ONLY_RSF:
+if not ONLY_XGB_AFT:
     # Merge with static params
     lr_params.update({
         "n_jobs": -1, 
@@ -165,13 +165,14 @@ if not ONLY_RSF:
         ("XGB", XGBClassifier(**xgb_params), 1)
     ])
 
-# Handle RSF conditionally
-if not SKIP_RSF:
-    rsf_params.update({
+# Handle XGB_AFT conditionally
+if not SKIP_XGB_AFT:
+    xgbaft_params.update({
         "n_jobs": -1, 
-        "seed": 42
+        "random_state": 42,
+        "device": xgb_device
     })
-    MODELS.append(("RSF", RangerForestSurvivalWrapper(**rsf_params), 0))
+    MODELS.append(("XGB_AFT", XGBoostAFTSurvivalWrapper(**xgbaft_params), 0))
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration

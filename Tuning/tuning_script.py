@@ -14,7 +14,7 @@ sys.path.append('.')
 from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
-from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
+from Pipelines.functions.xgboost_aft_wrapper import XGBoostAFTSurvivalWrapper
 from time_cv import GroupTimeSeriesSplit
 from OOTWrappers import TimeCensoredClassifierWrapper, TimeCensoredSurvivalWrapper
 from scipy.stats import loguniform, uniform, randint
@@ -35,16 +35,16 @@ validation_group.add_argument(
     action='store_true', 
     help="Run the tuning using an OOS cross-validation strategy (KFold)."
 )
-rsf_group = parser.add_mutually_exclusive_group()
-rsf_group.add_argument(
-    '--skip_rsf',
+xgbaft_group = parser.add_mutually_exclusive_group()
+xgbaft_group.add_argument(
+    '--skip_xgb_aft',
     action='store_true',
-    help="If passed, excludes the computationally expensive RSF model."
+    help="If passed, excludes the computationally expensive XGB_AFT model."
 )
-rsf_group.add_argument(
-    '--only_rsf',
+xgbaft_group.add_argument(
+    '--only_xgb_aft',
     action='store_true',
-    help="If passed, runs the script ONLY for the Ranger Survival Forest (RSF) model."
+    help="If passed, runs the script ONLY for the Ranger Survival Forest (XGB_AFT) model."
 )
 parser.add_argument(
     '--sample',
@@ -59,20 +59,20 @@ parser.add_argument(
 
 args = parser.parse_args()
 OOT = args.oot
-SKIP_RSF = args.skip_rsf
-ONLY_RSF = args.only_rsf
+SKIP_XGB_AFT = args.skip_xgb_aft
+ONLY_XGB_AFT = args.only_xgb_aft
 SAMPLE = args.sample
 NO_SW = args.no_sw
 if OOT:
     print(f"Running tuning with the OOT cross-validation strategy")
 else:
     print(f"Running tuning with the OOS cross-validation strategy")
-if SKIP_RSF: print("Skipping the RSF model.")
-if ONLY_RSF: print("Running ONLY the RSF model.")
+if SKIP_XGB_AFT: print("Skipping the XGB_AFT model.")
+if ONLY_XGB_AFT: print("Running ONLY the XGB_AFT model.")
 if SAMPLE: print("Using only a small part of the data for fast testing.")
 if NO_SW: print("Skipping sample weights during training.")
 TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
-if ONLY_RSF:
+if ONLY_XGB_AFT:
     TYPES = [0] # Override to only run SA models if the flag is active
 N_JOBS = -1    # Parallellism
 N_ITER = 100
@@ -219,6 +219,18 @@ X_cv = data_cv                            # Contains everything
 y_cv_static = data_cv['label'].to_numpy() # Only for scoring against ground truth for the classifiers
 groups_cv = data_cv['group'].to_numpy()
 
+# Verify possible GPU disponibility
+try:
+    subprocess.check_output('nvidia-smi')
+    gpu_available = True
+    print(">> GPU detected. XGBoost will run on CUDA.")
+except Exception:
+    gpu_available = False
+    print(">> No GPU detected. XGBoost will run on CPU.")
+
+# Define the device
+xgb_device = 'cuda' if gpu_available else 'cpu'
+
 for is_clf in TYPES:
     if is_clf:
         model_instance = ClfModel(name="", pipeline=None, data=data, train_test_columns=MODEL_FEATURES)
@@ -260,13 +272,13 @@ for is_clf in TYPES:
         'model__l1_ratio': uniform(loc=0.1, scale=0.8)
     }
     n_features = X_train.shape[1]
-    rsf_params = {
-        "model__n_estimators": [100, 200, 300, 400, 500, 600],
-        "model__mtry": np.arange(int(np.sqrt(n_features)), n_features // 2 + 1),
-        "model__min_node_size": np.arange(3, 21),
-        "model__max_depth": [3, 5, 8, 11, 14],
-        "model__sample_fraction": np.arange(0.3, 0.9, step=0.2),
-        "model__split_rule": ["logrank", "extratrees"]
+    xgbaft_params = {
+        "model__n_estimators": np.arange(100, 1000, 100),
+        "model__learning_rate": np.arange(1e-03, 1e-01, 1e-02),
+        "model__max_depth": [3, 5, 7, 9],
+        "model__aft_loss_distribution": ["normal", "logistic", "extreme"],
+        "model__subsample": [0.7, 0.8, 0.9],
+        "model__colsample_bytree": [0.7, 0.8, 0.9]
     }
 
     # Scorers
@@ -275,34 +287,22 @@ for is_clf in TYPES:
 
     combinations = []
     if is_clf:
-        # Verify possible GPU disponibility
-        try:
-            subprocess.check_output('nvidia-smi')
-            gpu_available = True
-            print(">> GPU detected. XGBoost will run on CUDA.")
-        except Exception:
-            gpu_available = False
-            print(">> No GPU detected. XGBoost will run on CPU.")
-
-        # Define the device
-        xgb_device = 'cuda' if gpu_available else 'cpu'
-        
         combinations = [
             ("LR", preprocessor, LogisticRegression(n_jobs=1, max_iter=2400, class_weight='balanced'), lr_params, roc_auc_scorer),
             ("XGB", preprocessor, XGBClassifier(n_jobs=1, random_state=42, device=xgb_device), xgb_params, roc_auc_scorer),
         ]
     else:
-        if ONLY_RSF:
+        if ONLY_XGB_AFT:
             combinations = [
-                ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer)
+                ("XGB_AFT", preprocessor, XGBoostAFTSurvivalWrapper(n_jobs=N_JOBS, random_state=42, device=xgb_device), xgbaft_params, SAModel.ausc_custom_scorer_xgb_aft)
             ]
         else:
             combinations = [
                 ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
             ]
-            if not SKIP_RSF:
+            if not SKIP_XGB_AFT:
                 combinations.append(
-                    ("RSF", preprocessor, RangerForestSurvivalWrapper(n_jobs=N_JOBS, seed=42), rsf_params, ausc_custom_scorer)
+                    ("XGB_AFT", preprocessor, XGBoostAFTSurvivalWrapper(n_jobs=N_JOBS, random_state=42, device=xgb_device), xgbaft_params, SAModel.ausc_custom_scorer_xgb_aft)
                 )
     # List to save the output (scores)
     res = pd.DataFrame(columns=['Model', 'CV Score', 'Test Score'])
@@ -353,7 +353,7 @@ for is_clf in TYPES:
             weights_fit = model_instance.sample_weights.loc[X_train.index].to_numpy()
 
         # Properly define the number of jobs for each model
-        if (title == "XGB" and gpu_available) or (title == "CPH") or (title == "RSF"):
+        if (title == "XGB" and gpu_available) or (title == "CPH") or (title == "XGB_AFT"):
             cv_n_jobs = 1
             print(f"Enforcing n_jobs=1 for {title}.")
         else:
