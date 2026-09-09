@@ -7,6 +7,7 @@ from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
 from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
+from Pipelines.functions.tabicl_wrapper import TabICLWeighted
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 import time
@@ -73,6 +74,38 @@ parser.add_argument(
     help="If passed, ignores sample weights during model training. Otherwise, sample weights are applied by default."
 )
 
+# TabICL: in-context learning model. It has no hyper-parameters to tune, so it never
+# reads from Tuning/tuning_out/. What it needs instead is a context budget.
+tabicl_group = parser.add_mutually_exclusive_group()
+tabicl_group.add_argument(
+    '--tabicl',
+    action='store_true',
+    help="If passed, includes the TabICL classifier alongside the other models."
+)
+tabicl_group.add_argument(
+    '--only_tabicl',
+    action='store_true',
+    help="If passed, runs the script ONLY for TabICL."
+)
+parser.add_argument(
+    '--context_limit',
+    type=int,
+    default=None,
+    help="TabICL context ceiling L, in rows, measured on your hardware. Omit to use the full training set."
+)
+parser.add_argument(
+    '--context_frac',
+    type=float,
+    default=1.0,
+    help="Fraction of --context_limit to use as context. The saturation sweep runs 0.25, 0.5, 0.75 and 1.0."
+)
+parser.add_argument(
+    '--tabicl_n_estimators',
+    type=int,
+    default=8,
+    help="Number of TabICL ensemble views. Compute dial, not a fit to the data: 4 halves the cost."
+)
+
 args = parser.parse_args()
 OOT = args.oot
 TOP_X_PERCENT = args.top_x
@@ -82,6 +115,17 @@ SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
 USE_SW = not args.no_sw
+ONLY_TABICL = args.only_tabicl
+USE_TABICL = args.tabicl or ONLY_TABICL
+CONTEXT_LIMIT = args.context_limit
+CONTEXT_FRAC = args.context_frac
+TABICL_N_ESTIMATORS = args.tabicl_n_estimators
+
+if not 0 < CONTEXT_FRAC <= 1:
+    parser.error("--context_frac must lie in (0, 1].")
+# The context ceiling is a latency curve, not a wall: with offload_mode it can spill to
+# CPU or disk. Measure L on your hardware under whichever definition you declare.
+MAX_CONTEXT = int(CONTEXT_LIMIT * CONTEXT_FRAC) if CONTEXT_LIMIT else None
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
@@ -96,6 +140,14 @@ if SKIP_RSF:
     print("Skipping the RSF model.")
 if ONLY_RSF:
     print("Running ONLY the RSF model.")
+if ONLY_TABICL:
+    print("Running ONLY the TabICL model.")
+if USE_TABICL:
+    print(
+        f"TabICL context: {MAX_CONTEXT if MAX_CONTEXT else 'full training set'}"
+        f"{f' ({CONTEXT_FRAC:.0%} of L={CONTEXT_LIMIT})' if CONTEXT_LIMIT else ''}"
+        f" | ensemble views: {TABICL_N_ESTIMATORS}"
+    )
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -122,26 +174,31 @@ def load_params(model_name: str) -> dict:
     with open(file_path, 'r') as file:
         return json.load(file)
 
+# Which model families to build. TabICL reads no tuning JSON, so --only_tabicl also
+# spares us from requiring best_params.json files that may not exist yet.
+RUN_CLF_TRIO = not (ONLY_RSF or ONLY_TABICL)
+RUN_RSF = not (SKIP_RSF or ONLY_TABICL)
+
 MODELS = []
 
 if MANUAL_PARAMS:
     # Use lightweight parameters for fast testing
-    if not ONLY_RSF:
+    if RUN_CLF_TRIO:
         lr_params = {"C": 1.0, "tol": 1e-4}
         cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
         xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
-    if not SKIP_RSF:
+    if RUN_RSF:
         rsf_params = {"n_estimators": 50, "mtry": 5, "min_node_size": 10, "max_depth": 4}
 else:
     # Load dynamic params from JSON
-    if not ONLY_RSF:
+    if RUN_CLF_TRIO:
         lr_params = load_params("LR")
         cph_params = load_params("CPH")
         xgb_params = load_params("XGB")
-    if not SKIP_RSF:
+    if RUN_RSF:
         rsf_params = load_params("RSF")
 
-if not ONLY_RSF:
+if RUN_CLF_TRIO:
     # Merge with static params
     lr_params.update({
         "n_jobs": -1, 
@@ -166,12 +223,28 @@ if not ONLY_RSF:
     ])
 
 # Handle RSF conditionally
-if not SKIP_RSF:
+if RUN_RSF:
     rsf_params.update({
         "n_jobs": -1, 
         "seed": 42
     })
     MODELS.append(("RSF", RangerForestSurvivalWrapper(**rsf_params), 0))
+
+# TabICL enters as a classifier (is_clf=1), so it receives the full preprocessor,
+# target encoders included. Its own TransformToNumerical is a no-op on the float array
+# the ColumnTransformer produces, and it only ordinal-encodes categoricals and
+# mean-imputes NaN anyway -- both weaker than what the existing preprocessor does.
+if USE_TABICL:
+    MODELS.append((
+        "TabICL",
+        TabICLWeighted(
+            max_context=MAX_CONTEXT,
+            random_state=42,
+            n_estimators=TABICL_N_ESTIMATORS,
+            device='cuda' if gpu_available else 'cpu',
+        ),
+        1
+    ))
 
 INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
@@ -313,6 +386,9 @@ class CreditScoringPipeline():
                 mode_str = "OOT" if OOT else "OOS"
                 sw_str = "with_sw" if USE_SW else "no_sw"
                 OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}/{sw_str}'
+                if model_name == "TabICL":
+                    # The saturation sweep runs several context sizes; keep them apart
+                    OUT_DIR_ROOT = f'{OUT_DIR_ROOT}/n{int(CONTEXT_FRAC * 100)}'
 
                 # Define the preprocessor pipeline
                 if is_clf:

@@ -77,6 +77,47 @@ python Pipelines/pipe_sa_clf.py
 ```
 The results will be saved under the `Postprocess/` directory.
 
+### The TabICL classifier
+
+TabICL is a tabular in-context learning model. Its `fit` does not train: it memorises a
+context, and prediction is a forward pass conditioned on it. Two consequences shape how
+it is wired into this pipeline.
+
+**It has no hyper-parameters to tune**, so it never reads from `Tuning/tuning_out/` and
+the tuning script is not run for it. The `--oot` / `--oos` flag is still required by the
+CLI, but it makes no difference for this model — run only `--oot`, since without
+hyper-parameters to load both produce identical executions.
+
+**It does not accept `sample_weight`.** There is no loss or gradient over your data, so
+there is nowhere a per-observation weight could apply. The censoring weights instead
+govern *which rows enter the context*, through sampling with probability proportional to
+the weight, stratified by class. In expectation this estimates the same weighted
+empirical risk that LR and XGBoost minimise.
+
+Because the context is capped while the training set grows every iteration, the context
+budget is a parameter of the experiment. Measure the ceiling `L` on your hardware first,
+then sweep fractions of it:
+
+```
+python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.25
+python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.50
+python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.75
+python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 1.00
+```
+
+Each fraction writes to its own directory (`.../TabICL/ts2/with_sw/n25/` and so on), so
+the runs do not overwrite each other. Omitting `--context_limit` uses the whole training
+set as context, which will exhaust memory on the later iterations.
+
+To run TabICL alongside the other four models, use `--tabicl` instead of `--only_tabicl`.
+`--tabicl_n_estimators` controls the number of ensemble views (default 8): it is a
+compute dial rather than a fit to the data, and halving it roughly halves the cost.
+
+Every iteration records how much of the history the context actually covered — coverage,
+Kish effective sample size, realised class balance — under `context_diagnostics` in the
+output JSON. These exist so that a weak result can be attributed to the model rather than
+to context truncation.
+
 To visually analyze the final results, you can run the script `Postprocess/plot_final_run.py`:
 ```
 python Postprocess/plot_final_run.py

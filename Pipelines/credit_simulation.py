@@ -57,6 +57,8 @@ class CreditSimulation():
         self.lst_baseline_sim_profitability: list = []
         # List of the thresholds
         self.thresholds: list = []
+        # Per-iteration diagnostics from context-limited estimators (empty for the others)
+        self.context_diagnostics: list = []
         # Survival function
         self.surv_x1: np.ndarray = np.array([])
         self.surv_y1: np.ndarray = np.array([])
@@ -164,6 +166,9 @@ class CreditSimulation():
             'baseline_sim_profitability_values': self.lst_baseline_sim_profitability,
         }
 
+        if self.context_diagnostics:
+            model_output['context_diagnostics'] = self.context_diagnostics
+
         print("========= MODEL OUTPUT ==========")
         for key, value in model_output.items():
             print(f"{key}: {value}")
@@ -214,6 +219,14 @@ class CreditSimulation():
                 self.model.apply_output(use_cv=self.use_cv, use_sw=self.use_sw)
             
             print("Fitting and predicting finished!")
+
+            # Context-limited estimators expose how much of the history they actually
+            # used. Without this there is no way to tell "the model is worse" apart from
+            # "the model saw 5% of the data". Absent on every other estimator.
+            estimator = self.model.pipeline.named_steps.get("model")
+            diagnostics = getattr(estimator, "diagnostics_", None)
+            if diagnostics is not None:
+                self.context_diagnostics.append(diagnostics)
 
             self.AUC_list.append(roc_auc_score(self.model.y_test_true, self.model.y_test_scores))
             
