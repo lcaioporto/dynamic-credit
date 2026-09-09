@@ -6,7 +6,6 @@ from Pipelines.functions.sa_functions import SAModel
 from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
-from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
 from Pipelines.functions.tabicl_wrapper import TabICLWeighted
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
@@ -100,6 +99,12 @@ parser.add_argument(
     help="Fraction of --context_limit to use as context. The saturation sweep runs 0.25, 0.5, 0.75 and 1.0."
 )
 parser.add_argument(
+    '--input_path',
+    type=str,
+    default='../data/LCData_accptd-processed.parquet',
+    help="Path to the processed parquet. Override it to run against a fixture instead of the real dataset."
+)
+parser.add_argument(
     '--tabicl_n_estimators',
     type=int,
     default=8,
@@ -120,6 +125,7 @@ USE_TABICL = args.tabicl or ONLY_TABICL
 CONTEXT_LIMIT = args.context_limit
 CONTEXT_FRAC = args.context_frac
 TABICL_N_ESTIMATORS = args.tabicl_n_estimators
+INPUT_PATH = args.input_path
 
 if not 0 < CONTEXT_FRAC <= 1:
     parser.error("--context_frac must lie in (0, 1].")
@@ -222,8 +228,10 @@ if RUN_CLF_TRIO:
         ("XGB", XGBClassifier(**xgb_params), 1)
     ])
 
-# Handle RSF conditionally
+# Handle RSF conditionally. The import is deferred because skranger ships a compiled
+# extension: running a classifier alone should not require it to be importable.
 if RUN_RSF:
+    from Pipelines.functions.rangersf_wrapper import RangerForestSurvivalWrapper
     rsf_params.update({
         "n_jobs": -1, 
         "seed": 42
@@ -246,7 +254,6 @@ if USE_TABICL:
         1
     ))
 
-INPUT_PATH = '../data/LCData_accptd-processed.parquet'
 PLOT_SURVIVAL_CURVE: bool = False         # If set to True, the simulation will print the predicted survival curves in each iteration
 N_SURV_FUNC: int = 5000                   # Only useful when PLOT_SURVIVAL_CURVE is set to true; defines the number of functions that will appear on the graphics
 TERM60: bool = 0                          # Selects the contract length of the observations considered in the experiment. Could be either 36 (TERM60 = 0) or 60 (TERM60 = 1)
@@ -259,6 +266,10 @@ FIRST_TEST_DATE = pd.to_datetime('2014-10-01')
 # This was used in previous tests, but not anymore - could be interesting to test the impact of incorporating or not the recent 
 # data to the models (censored data) and evaluate if SA methods could benefit from it
 Y_GAP = 1
+# Mean profitability of good payers within '2012-09' to '2014-05'. It sets how much a
+# defaulter costs relative to what a good payer earns in the simulated economics.
+PROFITABILITY_R = 0.1523
+SIM_PROFIT_DEFAULTER = -1.0 / PROFITABILITY_R
 
 class CreditScoringPipeline():
     def __init__(
@@ -294,8 +305,7 @@ class CreditScoringPipeline():
         self.data = self.data[self.data["term60"] == self.term60]
         self.data.drop(columns=["term60"], inplace=True)
         
-        R = 0.1523 # Mean of profitability of good payers within the period '2012-09' to '2014-05'
-        self.data['sim_profit'] = np.where(self.data['label'] == 0, 1.0, -1.0 / R)
+        self.data['sim_profit'] = np.where(self.data['label'] == 0, 1.0, SIM_PROFIT_DEFAULTER)
         self.data['sim_loan_amnt'] = 1.0
 
         # Increase the defaulter harm
@@ -428,7 +438,8 @@ class CreditScoringPipeline():
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
                     out_dir_root=OUT_DIR_ROOT,
                     use_cv=USE_CV,
-                    use_sw=USE_SW
+                    use_sw=USE_SW,
+                    sim_profit_defaulter=SIM_PROFIT_DEFAULTER
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

@@ -12,11 +12,12 @@ class CreditSimulation():
             self, model: SAModel | ClfModel, is_sa: bool, start_date: pd.Timestamp, first_test_date: pd.Timestamp, y_gap: int,
             is_sample: bool, is_term60: bool, defaulter_harm_factor: float, final_date: pd.Timestamp, plot_surv_curve: bool = False,
             strategy_name: str = "economic", strategy_value: float | int = 0, out_dir_root: str = "",
-            use_cv: bool = True, use_sw: bool = True
+            use_cv: bool = True, use_sw: bool = True, sim_profit_defaulter: float = -1.0 / 0.1523
         ) -> None:
         # Standard data
         self.use_cv = use_cv
         self.use_sw = use_sw
+        self.sim_profit_defaulter = sim_profit_defaulter
         self.is_sample = is_sample
         self.strategy_name: str = strategy_name 
         self.strategy_value: float | int = strategy_value
@@ -242,8 +243,18 @@ class CreditSimulation():
             mask_defaulters_all = (self.model.y_train == 1)
             mask_goods_all = ~mask_defaulters_all
 
-            defaulters_total_sim_profit = self.model.train_sim_profit[mask_defaulters_all].sum()
-            non_defaulters_total_sim_profit = self.model.train_sim_profit[mask_goods_all].sum()
+            # The `sim_profit` column encodes the TRUE outcome, while the masks encode what
+            # is known at y_date. Mixing the two puts unconfirmed defaulters in the "good"
+            # bucket carrying a large negative profit, and once they cancel out the good
+            # payers the denominator of c_bad crosses zero and the threshold collapses --
+            # the policy then rejects every applicant for that month. Re-derive the
+            # simulated economics from the censored label so both sides of the ratio share
+            # one information horizon, which is the same discipline the labels and the
+            # sample weights already follow.
+            sim_profit_censored = np.where(mask_defaulters_all, self.sim_profit_defaulter, 1.0)
+
+            defaulters_total_sim_profit = sim_profit_censored[mask_defaulters_all].sum()
+            non_defaulters_total_sim_profit = sim_profit_censored[mask_goods_all].sum()
             defaulters_total_sim_loan_amnt = self.model.train_sim_loan_amnt[mask_defaulters_all].sum()
             non_defaulters_total_sim_loan_amnt = self.model.train_sim_loan_amnt[mask_goods_all].sum()
             
