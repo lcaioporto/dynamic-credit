@@ -155,14 +155,31 @@ if USE_TABICL:
         f" | ensemble views: {TABICL_N_ESTIMATORS}"
     )
 
-# Verify possible GPU disponibility for the XGBoost
-try:
-    subprocess.check_output('nvidia-smi')
-    gpu_available = True
-    print(">> GPU detected. XGBoost will run on CUDA.")
-except Exception:
-    gpu_available = False
-    print(">> No GPU detected. XGBoost will run on CPU.")
+# Verify possible GPU disponibility for the XGBoost.
+# `nvidia-smi` answering only proves a driver is present: the device may still be busy
+# with another process, and XGBoost then dies mid-run with cudaErrorDevicesUnavailable.
+# Probe an actual allocation so a busy GPU degrades to CPU instead of failing.
+def _gpu_is_usable() -> bool:
+    try:
+        subprocess.check_output('nvidia-smi')
+    except Exception:
+        print(">> No GPU detected. Falling back to CPU.")
+        return False
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError("torch reports no CUDA device")
+        torch.zeros(1, device='cuda')
+        return True
+    except ImportError:
+        # No torch to probe with; trust nvidia-smi as before
+        return True
+    except Exception as exc:
+        print(f">> GPU present but unusable ({type(exc).__name__}). Falling back to CPU.")
+        return False
+
+gpu_available = _gpu_is_usable()
+print(f">> XGBoost will run on {'CUDA' if gpu_available else 'CPU'}.")
 
 # Define the device
 xgb_device = 'cuda' if gpu_available else 'cpu'
