@@ -87,16 +87,13 @@ tabicl_group.add_argument(
     help="If passed, runs the script ONLY for TabICL."
 )
 parser.add_argument(
-    '--context_limit',
+    '--context_size',
     type=int,
     default=None,
-    help="TabICL context ceiling L, in rows, measured on your hardware. Omit to use the full training set."
-)
-parser.add_argument(
-    '--context_frac',
-    type=float,
-    default=1.0,
-    help="Fraction of --context_limit to use as context. The saturation sweep runs 0.25, 0.5, 0.75 and 1.0."
+    help="Rows of training data placed in the TabICL context. Omit to use the whole "
+         "training set, which will exhaust memory on the later iterations. The saturation "
+         "sweep steps this in fixed increments up to the ceiling measured on your hardware "
+         "-- with a 16 GB card that is roughly 10000, 20000, 30000."
 )
 parser.add_argument(
     '--input_path',
@@ -122,16 +119,15 @@ MANUAL_PARAMS = args.manual_params
 USE_SW = not args.no_sw
 ONLY_TABICL = args.only_tabicl
 USE_TABICL = args.tabicl or ONLY_TABICL
-CONTEXT_LIMIT = args.context_limit
-CONTEXT_FRAC = args.context_frac
 TABICL_N_ESTIMATORS = args.tabicl_n_estimators
 INPUT_PATH = args.input_path
 
-if not 0 < CONTEXT_FRAC <= 1:
-    parser.error("--context_frac must lie in (0, 1].")
-# The context ceiling is a latency curve, not a wall: with offload_mode it can spill to
-# CPU or disk. Measure L on your hardware under whichever definition you declare.
-MAX_CONTEXT = int(CONTEXT_LIMIT * CONTEXT_FRAC) if CONTEXT_LIMIT else None
+if args.context_size is not None and args.context_size <= 0:
+    parser.error("--context_size must be positive.")
+# The ceiling is a latency curve rather than a wall: with offload_mode the bottleneck
+# tensor can spill to CPU or disk. Measured on a 16 GB RTX 4090 with 69 columns, peak
+# VRAM is about 6.8 GB fixed plus 0.082 GB per thousand rows of context PLUS queries.
+MAX_CONTEXT = args.context_size
 
 print(f"Selected Mode: {'OOT' if OOT else 'OOS'}")
 print(f"Cross-Validation Predict for Train Scores: {'Enabled' if USE_CV else 'Disabled'}")
@@ -150,8 +146,7 @@ if ONLY_TABICL:
     print("Running ONLY the TabICL model.")
 if USE_TABICL:
     print(
-        f"TabICL context: {MAX_CONTEXT if MAX_CONTEXT else 'full training set'}"
-        f"{f' ({CONTEXT_FRAC:.0%} of L={CONTEXT_LIMIT})' if CONTEXT_LIMIT else ''}"
+        f"TabICL context: {f'{MAX_CONTEXT:,} rows' if MAX_CONTEXT else 'full training set'}"
         f" | ensemble views: {TABICL_N_ESTIMATORS}"
     )
 
@@ -414,8 +409,10 @@ class CreditScoringPipeline():
                 sw_str = "with_sw" if USE_SW else "no_sw"
                 OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}/{sw_str}'
                 if model_name == "TabICL":
-                    # The saturation sweep runs several context sizes; keep them apart
-                    OUT_DIR_ROOT = f'{OUT_DIR_ROOT}/n{int(CONTEXT_FRAC * 100)}'
+                    # Named by the context size, which is what drives the result, so
+                    # the sweep's runs never collide and the plots label them apart
+                    ctx = MAX_CONTEXT if MAX_CONTEXT else 'full'
+                    OUT_DIR_ROOT = f'{OUT_DIR_ROOT}/ctx{ctx}'
 
                 # Define the preprocessor pipeline
                 if is_clf:

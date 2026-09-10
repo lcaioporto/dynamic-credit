@@ -95,19 +95,18 @@ the weight, stratified by class. In expectation this estimates the same weighted
 empirical risk that LR and XGBoost minimise.
 
 Because the context is capped while the training set grows every iteration, the context
-budget is a parameter of the experiment. Measure the ceiling `L` on your hardware first,
-then sweep fractions of it:
+budget is a parameter of the experiment. Measure the ceiling on your hardware first, then
+sweep context sizes in fixed steps up to it:
 
-```
-python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.25
-python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.50
-python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 0.75
-python Pipelines/pipe_sa_clf.py --oot --only_tabicl --context_limit 100000 --context_frac 1.00
-```
-
-Each fraction writes to its own directory (`.../TabICL/ts2/with_sw/n25/` and so on), so
-the runs do not overwrite each other. Omitting `--context_limit` uses the whole training
+Each size writes to its own directory (`.../TabICL/ts2/with_sw/ctx10000/` and so on), so
+the runs do not overwrite each other. Omitting `--context_size` uses the whole training
 set as context, which will exhaust memory on the later iterations.
+
+Peak VRAM, measured on a 16 GB RTX 4090 with 69 columns and four ensemble views, runs
+about 6.8 GB fixed plus 0.082 GB per thousand rows and those rows count the context
+*plus* the query batch, not the context alone. That is roughly a 90k row budget in
+total, which is why `predict_batch_size` exists: the out-of-fold folds score `n/3` rows
+in one call, well past the budget on the real dataset.
 
 To run TabICL alongside the other four models, use `--tabicl` instead of `--only_tabicl`.
 `--tabicl_n_estimators` controls the number of ensemble views (default 8): it is a
