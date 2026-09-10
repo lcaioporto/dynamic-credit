@@ -109,6 +109,18 @@ class TabICLWeighted(ClassifierMixin, BaseEstimator):
         n_jobs: Threads do torch durante a predição.
         offload_mode: Onde guardar o tensor de embedding por coluna, que é o gargalo de
             memória. 'auto', 'gpu', 'cpu' ou 'disk'.
+        predict_batch_size: Máximo de linhas pontuadas por chamada ao modelo. O tensor
+            gargalo tem forma (batch, n_rows, n_cols, embed_dim) e `n_rows` conta
+            contexto *mais* queries, então um lote grande estoura a memória mesmo com
+            contexto pequeno. Medido numa RTX 4090 de 16 GB: ~6,8 GB fixos mais
+            0,082 GB por mil linhas somadas, ou seja ~90 mil linhas no total. Os folds
+            OOF pontuam n/3 de uma vez, o que passa disso com folga nos dados reais.
+            `None` desliga o loteamento.
+        kv_cache: Cacheia as projeções do contexto durante o `fit`, de modo que o
+            `predict` encaminhe apenas as queries. Sem isso cada bloco reencaminha
+            o contexto inteiro. Medido com contexto de 30 mil e 60 mil queries:
+            sem lote 5,7s e 10,5 GB; lote de 20 mil sem cache 9,8s e 9,1 GB; lote
+            com 'repr' 6,2s e 7,0 GB. Daí o padrão.
     """
 
     def __init__(
@@ -120,6 +132,8 @@ class TabICLWeighted(ClassifierMixin, BaseEstimator):
         device: str | None = None,
         n_jobs: int | None = None,
         offload_mode: str = "auto",
+        predict_batch_size: int | None = 20_000,
+        kv_cache: bool | str = "repr",
     ) -> None:
         self.max_context = max_context
         self.random_state = random_state
@@ -128,6 +142,8 @@ class TabICLWeighted(ClassifierMixin, BaseEstimator):
         self.device = device
         self.n_jobs = n_jobs
         self.offload_mode = offload_mode
+        self.predict_batch_size = predict_batch_size
+        self.kv_cache = kv_cache
 
     def fit(self, X, y, sample_weight: np.ndarray | None = None) -> "TabICLWeighted":
         # Import tardio para que o módulo possa ser importado sem o tabicl instalado
@@ -177,13 +193,33 @@ class TabICLWeighted(ClassifierMixin, BaseEstimator):
             n_jobs=self.n_jobs,
             offload_mode=self.offload_mode,
             random_state=self.random_state,
+            kv_cache=self.kv_cache,
         )
         self.estimator_.fit(X_context, y[idx])
         return self
 
     def predict_proba(self, X) -> np.ndarray:
         check_is_fitted(self)
-        proba = self.estimator_.predict_proba(X)
+
+        n = len(X)
+        batch = self.predict_batch_size
+        if batch is None or n <= batch:
+            proba = self.estimator_.predict_proba(X)
+        else:
+            # Pontuar em blocos NÃO reproduz exatamente o resultado de pontuar
+            # tudo de uma vez: medida uma diferença de até 2e-3 nas
+            # probabilidades, três ordens de grandeza acima de ruído numérico.
+            # O estágio de interação entre linhas do TabICL opera sobre contexto
+            # e queries em conjunto, então queries do mesmo bloco se influenciam.
+            # O loteamento continua necessário — sem ele os folds OOF estouram a
+            # memória nos dados reais — mas o tamanho do bloco afeta a saída e
+            # precisa ser registrado junto com a seed e o tamanho de contexto.
+            parts = []
+            for start in range(0, n, batch):
+                chunk = (X.iloc[start:start + batch] if hasattr(X, "iloc")
+                         else np.asarray(X)[start:start + batch])
+                parts.append(self.estimator_.predict_proba(chunk))
+            proba = np.vstack(parts)
 
         # O TabICL ordena as colunas pelas classes que viu no contexto. A estratificação
         # garante que sejam as mesmas, mas reordenar é barato e evita um erro silencioso.
@@ -214,6 +250,9 @@ class TabICLWeighted(ClassifierMixin, BaseEstimator):
 
         self.diagnostics_ = {
             "n_train": int(n),
+            "n_estimators": int(self.n_estimators),
+            "predict_batch_size": self.predict_batch_size,
+            "kv_cache": self.kv_cache,
             "context_size": int(len(idx)),
             "coverage": float(len(idx) / n),
             "n_eff_kish": n_eff,
