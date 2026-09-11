@@ -219,8 +219,14 @@ for bloco in re.findall(r'=+ MODEL OUTPUT =+\n(.*?)\n=+\n', txt, re.S):
         m = re.match(r'^(\w+): (.*)$', linha)
         if not m: continue
         k, v = m.groups()
+        # Logs anteriores a esta correcao trazem `np.float64(...)` em volta de cada
+        # numero, que o literal_eval nao avalia. Desembrulhar antes evita que o campo
+        # vire string silenciosamente e quebre os graficos mais tarde.
+        v = re.sub(r'np\.\w+\(([^)]*)\)', r'\1', v)
         try: d[k] = ast.literal_eval(v)
-        except Exception: d[k] = v
+        except Exception:
+            print(f'  AVISO: nao consegui avaliar {k}, mantido como texto')
+            d[k] = v
     out = f"Postprocess/final_run_out/OOT/{MODELO}/ts{d['strategy_value']}/with_sw/ctx{CTX}"
     os.makedirs(out, exist_ok=True)
     json.dump(d, open(f'{out}/{MODELO}_output.json', 'w'), indent=4)

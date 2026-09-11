@@ -170,6 +170,12 @@ class CreditSimulation():
         if self.context_diagnostics:
             model_output['context_diagnostics'] = self.context_diagnostics
 
+        # Numpy scalars render as `np.float64(...)` under numpy 2, which makes the
+        # printed block unparseable when reconstructing a lost output from the log --
+        # and the log is the only copy when a run is interrupted after printing but
+        # before the JSON lands. Normalise once so both carry the same plain numbers.
+        model_output = {k: Utils.convert_floats(v) for k, v in model_output.items()}
+
         print("========= MODEL OUTPUT ==========")
         for key, value in model_output.items():
             print(f"{key}: {value}")
