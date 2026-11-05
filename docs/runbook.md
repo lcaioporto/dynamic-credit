@@ -59,7 +59,106 @@ encanamento, não a qualidade dos modelos — o sinal é plantado à mão.
 
 ---
 
-## 3. Rodar
+## 3. Dados reais
+
+Os scripts de `Preprocess/` esperam `../data/` (irmão do repositório) e usam caminhos
+fixos, então a ordem importa.
+
+```bash
+mkdir -p ~/.kaggle && mv ~/Downloads/kaggle.json ~/.kaggle/kaggle.json
+chmod 600 ~/.kaggle/kaggle.json
+
+python3 Preprocess/download.py          # baixa 1,26 GB para o cache do kagglehub
+
+CACHE=~/.cache/kagglehub/datasets/wordsforthewise/lending-club/versions/3
+mkdir -p ../data
+ln -f "$CACHE/accepted_2007_to_2018q4.csv/accepted_2007_to_2018Q4.csv" ../data/
+
+python3 Preprocess/save_as_parquet.py   # -> ../data/LCData_accptd.parquet (314 MB)
+python3 Preprocess/prep.py              # -> ../data/LCData_accptd-processed.parquet (113 MB)
+```
+
+Na página de Settings do Kaggle, use **Create Legacy API Key**, não **Generate New
+Token**. Os API Tokens novos exigem `kagglehub >= 0.4.1` e o `requirements.txt` pina a
+0.3.13, que só lê o formato legado — o token novo passa despercebido e o download falha
+por falta de credencial.
+
+O `download.py` não move nada: deposita no cache e imprime o caminho. O
+`save_as_parquet.py` lê `../data/accepted_2007_to_2018Q4.csv` fixo, daí o `ln`. Hardlink
+em vez de `cp` porque o CSV tem 1,6 GB e o cache do kagglehub já guarda uma cópia.
+
+Conferência do resultado, que bate com o comentário em `pipe_sa_clf.py`:
+
+```bash
+python3 -c "
+import polars as pl
+df = pl.read_parquet('../data/LCData_accptd-processed.parquet')
+print(df.shape); print(df['label'].value_counts().sort('label'))"
+# (1342997, 72) | label 0: 1.076.751, label 1: 266.246
+```
+
+**Separe as saídas do fixture antes da primeira rodada real.** O `plot_final_run.py`
+descobre o que existe no diretório em vez de assumir, então resultado sintético e real
+convivem na mesma figura sem nenhum aviso:
+
+```bash
+mv Postprocess/final_run_out      Postprocess/final_run_out_fixture
+mv Postprocess/final_run_graphics Postprocess/final_run_graphics_fixture
+```
+
+Reserve espaço em disco: além dos JSONs, cada iteração grava seu recorte de treino em
+`iterations/*.parquet`. No fixture isso deu 596 MB; no dado real, com 1,3 M de linhas,
+cresce na mesma proporção.
+
+---
+
+## 4. Tuning dos clássicos
+
+Pré-requisito de `pipe_sa_clf.py` sem `--manual_params`: LR, XGB, CPH e RSF leem
+`Tuning/tuning_out/{OOT,OOS}/{with_sw,no_sw}/<modelo>/best_params.json` e o script aborta
+com `FileNotFoundError` se faltar. TabICL e TabPFN não têm hiperparâmetros a tunar e
+nunca leem esse diretório.
+
+Por isso o tuning não é opcional numa comparação. `--manual_params` usa uma grade
+hardcoded leve, feita para teste rápido: ela handicapa só o lado clássico, e qualquer
+vantagem dos modelos fundacionais ficaria confundida com baseline mal ajustado.
+
+```bash
+cat > /tmp/tuning_serie.sh <<'EOF'
+set -u
+cd /home/luiz/unicamp/ic/dynamic-credit
+PY=.venv/bin/python
+$PY -u Tuning/tuning_script.py --oot --skip_rsf > /tmp/tuning_clf_cph.log 2>&1 \
+  && echo "ok LR/XGB/CPH" || echo "FALHOU LR/XGB/CPH"
+$PY -u Tuning/tuning_script.py --oot --only_rsf > /tmp/tuning_rsf.log 2>&1 \
+  && echo "ok RSF" || echo "FALHOU RSF"
+echo CONCLUIDO
+EOF
+nohup bash /tmp/tuning_serie.sh > /tmp/tuning_status.log 2>&1 &
+```
+
+Os dois flags compõem sem sobreposição — `--skip_rsf` mantém o CPH, `--only_rsf` roda só
+o RSF — então partir em dois não repete trabalho e tira o modelo caro do caminho crítico.
+Em série pelo mesmo motivo da seção 5: dois processos disputando a GPU derrubam o
+XGBoost no meio.
+
+`RandomizedSearchCV` com `n_iter=100` e `n_jobs=-1`, na janela `2012-09-01` a
+`2014-08-01` (o README diz `2014-05-01`; quem manda é `X_train_end_date` no código).
+Scorer `roc_auc` para LR e XGB, AUSC para CPH e RSF.
+
+Sem `--no_sw` a saída vai para `.../with_sw/`. Reproduzir os dashboards de comparação de
+sample weights exige a trilha dupla: tunar e rodar a pipeline também com `--no_sw`.
+
+Acompanhar e conferir o que ficou pronto:
+
+```bash
+grep -E 'Fitting RS|Best params' /tmp/tuning_clf_cph.log | tail -5
+find Tuning/tuning_out -name best_params.json | sort
+```
+
+---
+
+## 5. Rodar
 
 Uma invocação cobre as duas estratégias de threshold (18 iterações cada).
 
@@ -106,7 +205,7 @@ rodada antes do `save_results` e o trabalho inteiro se perde sem gravar nada.
 
 ---
 
-## 4. Monitorar
+## 6. Monitorar
 
 Vigie o **diretório de saída**, não um log de status. `echo` redirecionado por `nohup` é
 bufferizado em bloco: as linhas podem ficar no buffer e sumir se o processo for morto,
@@ -127,7 +226,7 @@ nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader
 
 ---
 
-## 5. Parar com segurança
+## 7. Parar com segurança
 
 **Não use `pkill -f`.** O padrão de busca aparece na linha de comando do próprio shell
 que executa o `pkill`, então ele se mata junto — e o `SIGKILL` em processos no meio de
@@ -158,15 +257,23 @@ python3 -c "import torch; torch.zeros(1,device='cuda'); print('CUDA OK')"
 
 ---
 
-## 6. Gráficos e resumo
+## 8. Gráficos e resumo
 
 ```bash
 python3 Postprocess/plot_final_run.py                 # OOT / with_sw por padrão
 python3 Postprocess/plot_final_run.py --mode OOS --sw no_sw
+
+# Comparação final: tira da figura os contextos da varredura de saturação
+python3 Postprocess/plot_final_run.py --exclude \
+    'TabICL (10k)' 'TabICL (20k)' 'TabICL (30k)' 'TabPFN-v3 (10k)'
 ```
 
 Descobre o que existe em vez de assumir, então uma rodada parcial também gera gráficos.
 Saída em `Postprocess/final_run_graphics/{modo}/{sw}/`.
+
+`--exclude` casa por substring no rótulo (`Modelo (Nk)`, como na legenda) e só filtra a figura — os
+JSONs ficam intactos, porque cada um custou horas de GPU e a varredura de contexto
+continua sendo evidência, ainda que fora do gráfico de comparação.
 
 Quadro numérico por estratégia:
 
@@ -202,7 +309,7 @@ for i in (0, 17):
 
 ---
 
-## 7. Recuperar saídas perdidas
+## 9. Recuperar saídas perdidas
 
 `save_results` imprime o `model_output` inteiro no stdout **antes** de gravar, então o
 log de uma rodada apagada ainda permite reconstruir a saída. Só o `context_diagnostics`
@@ -236,7 +343,7 @@ EOF
 
 ---
 
-## 8. Medir o teto de contexto
+## 10. Medir o teto de contexto
 
 O limite efetivo é o **menor** entre o envelope do modelo e a VRAM disponível. Meça
 antes de escolher o contexto, escalando por baixo em vez de forçar até estourar — um

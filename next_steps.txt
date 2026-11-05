@@ -1,0 +1,5 @@
+Aumentar o tamanho do contexto (o mais próximo da capacidade máxima comum)
+
+Aceitar todo mundo no contexto a cada passo (ignorar) e no cálculo da AUC desconsiderar os que seria rejeitados pelo threshold no começo
+
+PRECISA RODAR NO CLUSTER (VER TUTORIAL)

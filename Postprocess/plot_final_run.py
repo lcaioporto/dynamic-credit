@@ -46,9 +46,24 @@ STRATEGY_LABELS = {
 }
 
 
-def discover(mode: str, sw: str) -> dict[str, list[tuple[str, dict]]]:
+def _compact(part: str) -> str:
+    """`ctx25000` -> `25k`, para a legenda caber sem disputar espaço com a curva."""
+    if part.startswith("ctx") and part[3:].isdigit():
+        size = int(part[3:])
+        return f"{size // 1000}k" if size % 1000 == 0 else part[3:]
+    return part
+
+
+def discover(
+    mode: str, sw: str, exclude: tuple[str, ...] = ()
+) -> dict[str, list[tuple[str, dict]]]:
     """
     Walk the output tree and group runs by threshold strategy.
+
+    Args:
+        exclude: substrings matched against the run label; a hit drops the run. Serve
+            para tirar do gráfico uma configuração que existe em disco mas não entra na
+            comparação — sem apagar o resultado, que custou horas para produzir.
 
     Returns:
         {strategy_dir: [(label, output_dict), ...]} where label names the model, plus
@@ -68,14 +83,16 @@ def discover(mode: str, sw: str) -> dict[str, list[tuple[str, dict]]]:
             continue
         # Context-limited models add one more level, e.g. .../with_sw/n50/
         extra = parts[3:-1]
-        label = f"{model} ({'/'.join(extra)})" if extra else model
+        label = f"{model} ({'/'.join(map(_compact, extra))})" if extra else model
+        if any(pattern in label for pattern in exclude):
+            continue
         with open(path) as file:
             runs.setdefault(strategy, []).append((label, json.load(file)))
     return runs
 
 
-def plot(mode: str, sw: str) -> None:
-    runs = discover(mode, sw)
+def plot(mode: str, sw: str, exclude: tuple[str, ...] = ()) -> None:
+    runs = discover(mode, sw, exclude)
     if not runs:
         raise FileNotFoundError(f"No runs matched mode={mode}, sample weights={sw}.")
 
@@ -119,5 +136,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Plot the final run results")
     parser.add_argument("--mode", default="OOT", choices=["OOT", "OOS"])
     parser.add_argument("--sw", default="with_sw", choices=["with_sw", "no_sw"])
+    parser.add_argument(
+        "--exclude", nargs="*", default=[], metavar="PADRAO",
+        help="drop runs whose label contains any of these substrings, "
+             "e.g. --exclude 'TabICL (10k)' 'TabPFN-v3 (10k)'",
+    )
     args = parser.parse_args()
-    plot(args.mode, args.sw)
+    plot(args.mode, args.sw, tuple(args.exclude))

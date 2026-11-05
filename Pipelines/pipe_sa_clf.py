@@ -7,6 +7,7 @@ from Pipelines.functions.clf_functions import ClfModel
 from Pipelines.functions.cph_wrapper import CPHLifelinesWrapper
 from sklearn.linear_model import LogisticRegression
 from Pipelines.functions.tabicl_wrapper import TabICLWeighted
+from Pipelines.functions.tabpfn_wrapper import TabPFNWeighted
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
 import time
@@ -86,6 +87,26 @@ tabicl_group.add_argument(
     action='store_true',
     help="If passed, runs the script ONLY for TabICL."
 )
+tabpfn_group = parser.add_mutually_exclusive_group()
+tabpfn_group.add_argument(
+    '--tabpfn',
+    action='store_true',
+    help="If passed, includes the TabPFN v3 classifier. Its weights are gated behind a "
+         "one-time licence acceptance: set TABPFN_TOKEN, see https://ux.priorlabs.ai"
+)
+tabpfn_group.add_argument(
+    '--only_tabpfn',
+    action='store_true',
+    help="If passed, runs the script ONLY for TabPFN v3."
+)
+parser.add_argument(
+    '--tabpfn_version',
+    type=str,
+    default='v3',
+    choices=['v2', 'v2.5', 'v2.6', 'v3'],
+    help="Which TabPFN generation to run. Each needs its own licence acceptance. Their "
+         "design regimes differ a lot: v2 targets ~10k rows, v2.5 50k, v3 1M at 200 features."
+)
 parser.add_argument(
     '--context_size',
     type=int,
@@ -119,7 +140,10 @@ MANUAL_PARAMS = args.manual_params
 USE_SW = not args.no_sw
 ONLY_TABICL = args.only_tabicl
 USE_TABICL = args.tabicl or ONLY_TABICL
+ONLY_TABPFN = args.only_tabpfn
+USE_TABPFN = args.tabpfn or ONLY_TABPFN
 TABICL_N_ESTIMATORS = args.tabicl_n_estimators
+TABPFN_VERSION = args.tabpfn_version
 INPUT_PATH = args.input_path
 
 if args.context_size is not None and args.context_size <= 0:
@@ -144,6 +168,8 @@ if ONLY_RSF:
     print("Running ONLY the RSF model.")
 if ONLY_TABICL:
     print("Running ONLY the TabICL model.")
+if ONLY_TABPFN:
+    print(f"Running ONLY the TabPFN {TABPFN_VERSION} model.")
 if USE_TABICL:
     print(
         f"TabICL context: {f'{MAX_CONTEXT:,} rows' if MAX_CONTEXT else 'full training set'}"
@@ -194,8 +220,9 @@ def load_params(model_name: str) -> dict:
 
 # Which model families to build. TabICL reads no tuning JSON, so --only_tabicl also
 # spares us from requiring best_params.json files that may not exist yet.
-RUN_CLF_TRIO = not (ONLY_RSF or ONLY_TABICL)
-RUN_RSF = not (SKIP_RSF or ONLY_TABICL)
+ONLY_FM = ONLY_TABICL or ONLY_TABPFN
+RUN_CLF_TRIO = not (ONLY_RSF or ONLY_FM)
+RUN_RSF = not (SKIP_RSF or ONLY_FM)
 
 MODELS = []
 
@@ -258,6 +285,22 @@ if USE_TABICL:
     MODELS.append((
         "TabICL",
         TabICLWeighted(
+            max_context=MAX_CONTEXT,
+            random_state=42,
+            n_estimators=TABICL_N_ESTIMATORS,
+            device='cuda' if gpu_available else 'cpu',
+        ),
+        1
+    ))
+
+# TabPFN v3 enters the same way. Both foundation models share the context-sampling
+# machinery, so only the underlying estimator differs.
+if USE_TABPFN:
+    # Named by generation so the output of one version never lands on another's
+    MODELS.append((
+        f"TabPFN-{TABPFN_VERSION}",
+        TabPFNWeighted(
+            model_version=TABPFN_VERSION,
             max_context=MAX_CONTEXT,
             random_state=42,
             n_estimators=TABICL_N_ESTIMATORS,
@@ -408,7 +451,7 @@ class CreditScoringPipeline():
                 mode_str = "OOT" if OOT else "OOS"
                 sw_str = "with_sw" if USE_SW else "no_sw"
                 OUT_DIR_ROOT = f'Postprocess/final_run_out/{mode_str}/{model_name}/{val_str}/{sw_str}'
-                if model_name == "TabICL":
+                if model_name == "TabICL" or model_name.startswith("TabPFN"):
                     # Named by the context size, which is what drives the result, so
                     # the sweep's runs never collide and the plots label them apart
                     ctx = MAX_CONTEXT if MAX_CONTEXT else 'full'
@@ -452,8 +495,7 @@ class CreditScoringPipeline():
                     defaulter_harm_factor=DEFAULTER_HARM_FACTOR,
                     out_dir_root=OUT_DIR_ROOT,
                     use_cv=USE_CV,
-                    use_sw=USE_SW,
-                    sim_profit_defaulter=SIM_PROFIT_DEFAULTER
+                    use_sw=USE_SW
                 )
                 # Simulate the credit rolling through time
                 credit_simulation_instance.credit_simulation()

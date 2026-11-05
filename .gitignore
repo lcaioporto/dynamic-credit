@@ -7,3 +7,14 @@ test*
 *params*
 *result*
 *graphic*
+# Credenciais locais: nunca versionar
+.env
+
+# Ambiente virtual local
+.venv/
+
+# Credenciais do Kaggle, caso caiam na raiz do repo
+kaggle.json
+
+# Logs de execução das rodadas
+logs/
