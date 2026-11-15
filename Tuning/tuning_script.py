@@ -35,16 +35,21 @@ validation_group.add_argument(
     action='store_true', 
     help="Run the tuning using an OOS cross-validation strategy (KFold)."
 )
-xgbaft_group = parser.add_mutually_exclusive_group()
-xgbaft_group.add_argument(
+model_selection_group = parser.add_mutually_exclusive_group()
+model_selection_group.add_argument(
     '--skip_xgb_aft',
     action='store_true',
     help="If passed, excludes the computationally expensive XGB_AFT model."
 )
-xgbaft_group.add_argument(
+model_selection_group.add_argument(
     '--only_xgb_aft',
     action='store_true',
     help="If passed, runs the script ONLY for the Ranger Survival Forest (XGB_AFT) model."
+)
+model_selection_group.add_argument(
+    '--only_cph',
+    action='store_true',
+    help="If passed, runs the script ONLY for the CPH model."
 )
 parser.add_argument(
     '--sample',
@@ -61,6 +66,7 @@ args = parser.parse_args()
 OOT = args.oot
 SKIP_XGB_AFT = args.skip_xgb_aft
 ONLY_XGB_AFT = args.only_xgb_aft
+ONLY_CPH = args.only_cph
 SAMPLE = args.sample
 NO_SW = args.no_sw
 if OOT:
@@ -69,10 +75,11 @@ else:
     print(f"Running tuning with the OOS cross-validation strategy")
 if SKIP_XGB_AFT: print("Skipping the XGB_AFT model.")
 if ONLY_XGB_AFT: print("Running ONLY the XGB_AFT model.")
+if ONLY_CPH: print("Running ONLY the CPH model.")
 if SAMPLE: print("Using only a small part of the data for fast testing.")
 if NO_SW: print("Skipping sample weights during training.")
 TYPES = [1, 0] # 0 refers to tuning SA models and 1 to tuning classifiers
-if ONLY_XGB_AFT:
+if ONLY_XGB_AFT or ONLY_CPH:
     TYPES = [0] # Override to only run SA models if the flag is active
 N_JOBS = -1    # Parallellism
 N_ITER = 100
@@ -268,8 +275,7 @@ for is_clf in TYPES:
         "model__min_child_weight": randint(1, 10)
     }
     cph_params = {
-        'model__penalizer': loguniform(1e-2, 1e3),
-        'model__l1_ratio': uniform(loc=0.1, scale=0.8)
+        'model__penalizer': loguniform(1e-2, 1e4),
     }
     n_features = X_train.shape[1]
     xgbaft_params = {
@@ -295,6 +301,10 @@ for is_clf in TYPES:
         if ONLY_XGB_AFT:
             combinations = [
                 ("XGB_AFT", preprocessor, XGBoostAFTSurvivalWrapper(n_jobs=N_JOBS, random_state=42, device=xgb_device), xgbaft_params, SAModel.ausc_custom_scorer_xgb_aft)
+            ]
+        elif ONLY_CPH:
+            combinations = [
+                ("CPH", preprocessor, CPHLifelinesWrapper(), cph_params, ausc_custom_scorer),
             ]
         else:
             combinations = [

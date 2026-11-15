@@ -37,16 +37,21 @@ parser.add_argument(
     help="If passed, the model will accept the top proportion of best loans. Defaults to False if omitted."
 )
 # Optional boolean flag for fast execution
-xgbaft_group = parser.add_mutually_exclusive_group()
-xgbaft_group.add_argument(
+model_selection_group = parser.add_mutually_exclusive_group()
+model_selection_group.add_argument(
     '--skip_xgb_aft',
     action='store_true',
     help="If passed, excludes the computationally expensive XGB_AFT model."
 )
-xgbaft_group.add_argument(
+model_selection_group.add_argument(
     '--only_xgb_aft',
     action='store_true',
     help="If passed, runs the script ONLY for the Ranger Survival Forest (XGB_AFT) model."
+)
+model_selection_group.add_argument(
+    '--only_cph',
+    action='store_true',
+    help="If passed, runs the script ONLY for the CPH model."
 )
 
 parser.add_argument(
@@ -78,6 +83,7 @@ OOT = args.oot
 TOP_X_PERCENT = args.top_x
 SKIP_XGB_AFT = args.skip_xgb_aft
 ONLY_XGB_AFT = args.only_xgb_aft
+ONLY_CPH = args.only_cph
 SAMPLE = args.sample
 USE_CV = not args.no_cv
 MANUAL_PARAMS = args.manual_params
@@ -96,6 +102,8 @@ if SKIP_XGB_AFT:
     print("Skipping the XGB_AFT model.")
 if ONLY_XGB_AFT:
     print("Running ONLY the XGB_AFT model.")
+if ONLY_CPH:
+    print("Running ONLY the CPH model.")
 
 # Verify possible GPU disponibility for the XGBoost
 try:
@@ -126,22 +134,26 @@ MODELS = []
 
 if MANUAL_PARAMS:
     # Use lightweight parameters for fast testing
-    if not ONLY_XGB_AFT:
+    if not ONLY_XGB_AFT and not ONLY_CPH:
         lr_params = {"C": 1.0, "tol": 1e-4}
         cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
         xgb_params = {"n_estimators": 50, "max_depth": 3, "learning_rate": 0.1}
-    if not SKIP_XGB_AFT:
+    elif ONLY_CPH:
+        cph_params = {"penalizer": 0.1, "l1_ratio": 0.5}
+    if not SKIP_XGB_AFT and not ONLY_CPH:
         xgbaft_params = {"n_estimators": 50, "learning_rate": 0.1, "max_depth": 4, "aft_loss_distribution": "normal"}
 else:
     # Load dynamic params from JSON
-    if not ONLY_XGB_AFT:
+    if not ONLY_XGB_AFT and not ONLY_CPH:
         lr_params = load_params("LR")
         cph_params = load_params("CPH")
         xgb_params = load_params("XGB")
-    if not SKIP_XGB_AFT:
+    elif ONLY_CPH:
+        cph_params = load_params("CPH")
+    if not SKIP_XGB_AFT and not ONLY_CPH:
         xgbaft_params = load_params("XGB_AFT")
 
-if not ONLY_XGB_AFT:
+if not ONLY_XGB_AFT and not ONLY_CPH:
     # Merge with static params
     lr_params.update({
         "n_jobs": -1, 
@@ -164,9 +176,11 @@ if not ONLY_XGB_AFT:
         ("CPH", CPHLifelinesWrapper(**cph_params), 0),
         ("XGB", XGBClassifier(**xgb_params), 1)
     ])
+elif ONLY_CPH:
+    MODELS.append(("CPH", CPHLifelinesWrapper(**cph_params), 0))
 
 # Handle XGB_AFT conditionally
-if not SKIP_XGB_AFT:
+if not SKIP_XGB_AFT and not ONLY_CPH:
     xgbaft_params.update({
         "n_jobs": -1, 
         "random_state": 42,
